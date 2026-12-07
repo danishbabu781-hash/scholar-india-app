@@ -24,8 +24,13 @@
     activePreset: null
   };
 
+  const GITHUB_REPO_SLUG = "danishbabu781-hash/scholar-india-app";
+
   const state = {
     filters: { ...DEFAULT_FILTERS },
+    backendMode: "local",
+    dbScholarships: null,
+    githubDbScholarships: [],
     customScholarships: loadJsonArray(STORAGE_KEYS.CUSTOM_SCHOLARSHIPS),
     ogdScholarships: [],
     shortlist: loadJsonSet(STORAGE_KEYS.SHORTLIST),
@@ -35,7 +40,15 @@
   };
 
   function getAllScholarships() {
-    return [...state.customScholarships, ...state.ogdScholarships, ...BASE_SCHOLARSHIPS];
+    if (state.backendMode === "mysql" && Array.isArray(state.dbScholarships)) {
+      const dbIds = new Set(state.dbScholarships.map((s) => s.id));
+      const extraGithub = state.githubDbScholarships.filter((s) => !dbIds.has(s.id));
+      const extraOgd = state.ogdScholarships.filter((s) => !dbIds.has(s.id));
+      return [...state.dbScholarships, ...extraGithub, ...extraOgd];
+    }
+    const baseIds = new Set(BASE_SCHOLARSHIPS.map((s) => s.id));
+    const uniqueGithub = state.githubDbScholarships.filter((s) => !baseIds.has(s.id));
+    return [...state.customScholarships, ...uniqueGithub, ...state.ogdScholarships, ...BASE_SCHOLARSHIPS];
   }
 
   // DOM References
@@ -117,7 +130,9 @@
     submitFormError: document.getElementById("submit-form-error"),
     submitCopyJsonBtn: document.getElementById("submit-copy-json-btn"),
     submitCancelBtn: document.getElementById("submit-cancel-btn"),
+    submitGithubBtn: document.getElementById("submit-github-btn"),
     subStateSelect: document.getElementById("sub-state"),
+    storageModeStatus: document.getElementById("storage-mode-status"),
 
     toast: document.getElementById("toast")
   };
@@ -619,7 +634,9 @@
     renderModalChecklist(item);
     updateModalShortlistButton(item.id);
     if (els.modalDeleteBtn) {
-      els.modalDeleteBtn.classList.toggle("hidden", !item.isCommunitySubmitted && !item.isOgdApi);
+      const canDeleteLocal =
+        item.isCommunitySubmitted && !String(item.id).startsWith("gh-");
+      els.modalDeleteBtn.classList.toggle("hidden", !canDeleteLocal);
     }
 
     els.modalPortalLink.href = item.portalUrl;
@@ -675,18 +692,68 @@
   }
 
   // Shortlist Actions
-  function toggleShortlist(id) {
+  async function apiRequest(path, options = {}) {
+    const response = await fetch(path, {
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      ...options
+    });
+    if (!response.ok) {
+      throw new Error(`API HTTP ${response.status}`);
+    }
+    return response.json();
+  }
+
+  function updateStorageStatusLabel() {
+    if (!els.storageModeStatus) return;
+    if (state.backendMode === "mysql") {
+      els.storageModeStatus.innerHTML =
+        'Connected to <strong>MySQL Database</strong> (scholarships, submissions &amp; shortlists persisted in MySQL).';
+    }
+  }
+
+  async function initMysqlBackend() {
+    if (window.location.protocol === "file:") return;
+    try {
+      const data = await apiRequest("/api/bootstrap");
+      if (data && data.backend === "mysql" && Array.isArray(data.scholarships)) {
+        state.backendMode = "mysql";
+        state.dbScholarships = data.scholarships;
+        state.shortlist = new Set(Array.isArray(data.shortlist) ? data.shortlist : []);
+        state.docChecks = data.docChecks && typeof data.docChecks === "object" ? data.docChecks : {};
+        updateStorageStatusLabel();
+        render();
+      }
+    } catch {
+      // Static mode (GitHub Pages / file://): keep local data + localStorage fallback
+    }
+  }
+
+  async function toggleShortlist(id) {
     const item = getAllScholarships().find((s) => s.id === id);
     if (!item) return;
 
-    if (state.shortlist.has(id)) {
+    const removing = state.shortlist.has(id);
+    if (removing) {
       state.shortlist.delete(id);
       showToast(`Removed "${item.title}" from shortlist`);
     } else {
       state.shortlist.add(id);
       showToast(`Saved "${item.title}" to shortlist`);
     }
-    saveSet(STORAGE_KEYS.SHORTLIST, state.shortlist);
+
+    if (state.backendMode === "mysql") {
+      try {
+        if (removing) {
+          await apiRequest(`/api/shortlist/${encodeURIComponent(id)}`, { method: "DELETE" });
+        } else {
+          await apiRequest("/api/shortlist", { method: "POST", body: JSON.stringify({ id }) });
+        }
+      } catch {
+        showToast("Could not sync shortlist with MySQL");
+      }
+    } else {
+      saveSet(STORAGE_KEYS.SHORTLIST, state.shortlist);
+    }
 
     if (state.openModalId === id) {
       updateModalShortlistButton(id);
@@ -694,10 +761,18 @@
     render();
   }
 
-  function clearShortlist() {
+  async function clearShortlist() {
     if (state.shortlist.size === 0) return;
     state.shortlist.clear();
-    saveSet(STORAGE_KEYS.SHORTLIST, state.shortlist);
+    if (state.backendMode === "mysql") {
+      try {
+        await apiRequest("/api/shortlist", { method: "DELETE" });
+      } catch {
+        showToast("Could not clear shortlist in MySQL");
+      }
+    } else {
+      saveSet(STORAGE_KEYS.SHORTLIST, state.shortlist);
+    }
     showToast("Shortlist cleared");
     render();
   }
@@ -826,16 +901,28 @@
     };
   }
 
-  function deleteCustomScholarship(id) {
-    const target = state.customScholarships.find((s) => s.id === id);
+  async function deleteCustomScholarship(id) {
+    const target = getAllScholarships().find((s) => s.id === id && s.isCommunitySubmitted);
     if (!target) return;
 
-    state.customScholarships = state.customScholarships.filter((s) => s.id !== id);
-    saveArray(STORAGE_KEYS.CUSTOM_SCHOLARSHIPS, state.customScholarships);
+    if (state.backendMode === "mysql" && Array.isArray(state.dbScholarships)) {
+      try {
+        await apiRequest(`/api/scholarships/${encodeURIComponent(id)}`, { method: "DELETE" });
+        state.dbScholarships = state.dbScholarships.filter((s) => s.id !== id);
+      } catch {
+        showToast("Could not delete listing from MySQL");
+        return;
+      }
+    } else {
+      state.customScholarships = state.customScholarships.filter((s) => s.id !== id);
+      saveArray(STORAGE_KEYS.CUSTOM_SCHOLARSHIPS, state.customScholarships);
+    }
 
     if (state.shortlist.has(id)) {
       state.shortlist.delete(id);
-      saveSet(STORAGE_KEYS.SHORTLIST, state.shortlist);
+      if (state.backendMode !== "mysql") {
+        saveSet(STORAGE_KEYS.SHORTLIST, state.shortlist);
+      }
     }
 
     closeModal();
@@ -843,24 +930,39 @@
     showToast(`Removed "${target.title}"`);
   }
 
-  // Silently load pre-synced Open Government Data (data.gov.in) records generated via GitHub Actions
-  async function loadSyncedOgdScholarships() {
-    if (window.location.protocol === "file:") return;
+  // Silently load GitHub JSON database (data/scholarships-db.json) & synced OGD records
+  async function loadRemoteJsonList(path) {
+    if (window.location.protocol === "file:") return [];
     try {
-      const response = await fetch("data/ogd-scholarships.json", { cache: "no-store" });
-      if (!response.ok) return;
+      const response = await fetch(path, { cache: "no-store" });
+      if (!response.ok) return [];
       const records = await response.json();
-      if (!Array.isArray(records) || records.length === 0) return;
-
-      const existingIds = new Set(BASE_SCHOLARSHIPS.map((s) => s.id));
-      state.ogdScholarships = records.filter(
-        (item) => item && typeof item === "object" && typeof item.id === "string" && typeof item.title === "string" && !existingIds.has(item.id)
+      if (!Array.isArray(records)) return [];
+      return records.filter(
+        (item) => item && typeof item === "object" && typeof item.id === "string" && typeof item.title === "string"
       );
-      if (state.ogdScholarships.length > 0) {
-        render();
-      }
     } catch {
-      // Optional static dataset; ignore if unavailable
+      return [];
+    }
+  }
+
+  async function loadGitHubDatabases() {
+    const [githubRecords, ogdRecords] = await Promise.all([
+      loadRemoteJsonList("data/scholarships-db.json"),
+      loadRemoteJsonList("data/ogd-scholarships.json")
+    ]);
+    let changed = false;
+    if (githubRecords.length > 0) {
+      state.githubDbScholarships = githubRecords;
+      changed = true;
+    }
+    if (ogdRecords.length > 0) {
+      const existingIds = new Set(BASE_SCHOLARSHIPS.map((s) => s.id));
+      state.ogdScholarships = ogdRecords.filter((item) => !existingIds.has(item.id));
+      if (state.ogdScholarships.length > 0) changed = true;
+    }
+    if (changed) {
+      render();
     }
   }
 
@@ -1087,7 +1189,16 @@
         existing.delete(idx);
       }
       state.docChecks[item.id] = [...existing];
-      saveObject(STORAGE_KEYS.DOC_CHECKS, state.docChecks);
+      if (state.backendMode === "mysql") {
+        apiRequest(`/api/checklists/${encodeURIComponent(item.id)}`, {
+          method: "PUT",
+          body: JSON.stringify({ checkedIndices: state.docChecks[item.id] })
+        }).catch(() => {
+          showToast("Could not sync checklist to MySQL");
+        });
+      } else {
+        saveObject(STORAGE_KEYS.DOC_CHECKS, state.docChecks);
+      }
       const docItem = checkbox.closest(".doc-item");
       if (docItem) {
         docItem.classList.toggle("is-checked", checkbox.checked);
@@ -1111,13 +1222,27 @@
       });
     }
     if (els.submitForm) {
-      els.submitForm.addEventListener("submit", (e) => {
+      els.submitForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const record = buildSubmittedScholarship();
         if (!record) return;
 
-        state.customScholarships.unshift(record);
-        saveArray(STORAGE_KEYS.CUSTOM_SCHOLARSHIPS, state.customScholarships);
+        if (state.backendMode === "mysql" && Array.isArray(state.dbScholarships)) {
+          try {
+            const res = await apiRequest("/api/scholarships", {
+              method: "POST",
+              body: JSON.stringify(record)
+            });
+            state.dbScholarships.unshift(res.scholarship || record);
+          } catch {
+            showSubmitError("Failed to save scholarship into MySQL database.");
+            return;
+          }
+        } else {
+          state.customScholarships.unshift(record);
+          saveArray(STORAGE_KEYS.CUSTOM_SCHOLARSHIPS, state.customScholarships);
+        }
+
         els.submitForm.reset();
         resetFilters(false);
         closeSubmitModal();
@@ -1135,6 +1260,33 @@
         } catch {
           showToast("Clipboard unavailable — please publish directly");
         }
+      });
+    }
+    if (els.submitGithubBtn) {
+      els.submitGithubBtn.addEventListener("click", () => {
+        const record = buildSubmittedScholarship();
+        if (!record) return;
+
+        const issueTitle = `[Scholarship]: ${record.title}`;
+        const issueBody = [
+          "### Scholarship Submission for ScholarIndia GitHub Database",
+          "",
+          "<!-- SCHOLARINDIA_JSON_START -->",
+          "```json",
+          JSON.stringify(record, null, 2),
+          "```",
+          "<!-- SCHOLARINDIA_JSON_END -->"
+        ].join("\n");
+
+        const params = new URLSearchParams({
+          title: issueTitle,
+          labels: "scholarship-submission",
+          body: issueBody
+        });
+        const issueUrl = `https://github.com/${GITHUB_REPO_SLUG}/issues/new?${params.toString()}`;
+        window.open(issueUrl, "_blank", "noopener,noreferrer");
+        closeSubmitModal();
+        showToast("Opened GitHub Issue — click Create to save into GitHub DB!");
       });
     }
 
@@ -1170,5 +1322,6 @@
   }
   bindEvents();
   render();
-  loadSyncedOgdScholarships();
+  initMysqlBackend();
+  loadGitHubDatabases();
 })();
