@@ -433,7 +433,7 @@
       <p>
         <strong>ScholarIndia</strong> &mdash; Student-first discovery portal. Eligibility thresholds and tentative windows are curated for guidance; always confirm final dates and circulars on the official portal before applying.
       </p>
-      <p class="footer-meta">Shortlist &amp; document checklists are saved locally in your browser (<code>localStorage</code>).</p>
+      <p id="storage-mode-status" class="footer-meta">Shortlist &amp; document checklists are saved locally in your browser (<code>localStorage</code>).</p>
     </div>
   </footer>
 
@@ -676,7 +676,7 @@
           </div>
 
           <p class="modal-disclaimer">
-            Submitted listings are published immediately to your browser catalog (saved in <code>localStorage</code>) and can also be copied as JSON for permanent site integration.
+            Click <strong>Publish Locally</strong> for instant preview, or <strong>Save to GitHub DB</strong> to submit a pre-filled GitHub Issue that auto-saves into <code>data/scholarships-db.json</code> for all visitors.
           </p>
         </div>
 
@@ -684,7 +684,8 @@
           <button type="button" id="submit-copy-json-btn" class="btn-outline">Copy JSON</button>
           <div class="modal-footer-right">
             <button type="button" id="submit-cancel-btn" class="btn-outline">Cancel</button>
-            <button type="submit" id="submit-publish-btn" class="btn-primary">Publish Scholarship</button>
+            <button type="submit" id="submit-publish-btn" class="btn-outline">Publish Locally</button>
+            <button type="button" id="submit-github-btn" class="btn-primary">Save to GitHub DB</button>
           </div>
         </div>
       </form>
