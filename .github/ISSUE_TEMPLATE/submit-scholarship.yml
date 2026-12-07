@@ -1,0 +1,17 @@
+name: Submit a Scholarship to GitHub Database
+description: Submit a new scholarship record to be stored in ScholarIndia's GitHub JSON database.
+title: "[Scholarship]: "
+labels: ["scholarship-submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use the **Submit a Scholarship** button on the ScholarIndia website to auto-generate this form, or paste a valid JSON record inside `<!-- SCHOLARINDIA_JSON_START -->` ... `<!-- SCHOLARINDIA_JSON_END -->`.
+  - type: textarea
+    id: payload
+    attributes:
+      label: Scholarship JSON Payload
+      description: Generated automatically by ScholarIndia's "Submit to GitHub Database" button.
+      render: json
+    validations:
+      required: true
