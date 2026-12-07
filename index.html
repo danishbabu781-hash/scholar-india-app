@@ -41,6 +41,14 @@
           <span>My Shortlist</span>
           <span class="nav-count nav-count--accent" id="nav-shortlist-count">0</span>
         </button>
+        <button type="button" id="open-admin-modal-btn" class="nav-tab">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+          <span>Admin</span>
+          <span class="nav-count nav-count--accent hidden" id="nav-pending-count">0</span>
+        </button>
         <button type="button" id="open-submit-modal-btn" class="nav-tab nav-tab--cta">
           <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
             <line x1="12" y1="5" x2="12" y2="19" />
@@ -676,19 +684,104 @@
           </div>
 
           <p class="modal-disclaimer">
-            Click <strong>Publish Locally</strong> for instant preview, or <strong>Save to GitHub DB</strong> to submit a pre-filled GitHub Issue that auto-saves into <code>data/scholarships-db.json</code> for all visitors.
+            Submitted scholarships are sent to the <strong>Admin Review Queue</strong> in the GitHub database and appear on the website once approved by an Admin.
           </p>
         </div>
 
         <div class="modal-footer">
-          <button type="button" id="submit-copy-json-btn" class="btn-outline">Copy JSON</button>
+          <span class="docs-badge">Requires Admin approval before publishing</span>
           <div class="modal-footer-right">
             <button type="button" id="submit-cancel-btn" class="btn-outline">Cancel</button>
-            <button type="submit" id="submit-publish-btn" class="btn-outline">Publish Locally</button>
-            <button type="button" id="submit-github-btn" class="btn-primary">Save to GitHub DB</button>
+            <button type="submit" id="submit-github-btn" class="btn-primary">Submit to Database</button>
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Admin Login & Review Panel Modal -->
+  <div id="admin-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
+    <div class="modal-card modal-card--wide">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-badges">
+            <span class="provider-badge badge-central">Admin Moderation</span>
+          </div>
+          <h2 id="admin-modal-title">Admin Login &amp; Scholarship Review</h2>
+          <p class="modal-provider">Review submitted scholarships and approve or reject them before publishing to the live database.</p>
+        </div>
+        <button type="button" id="admin-modal-close-btn" class="icon-btn" aria-label="Close Admin modal">&times;</button>
+      </div>
+
+      <!-- Admin Login View -->
+      <form id="admin-login-form" class="submit-form">
+        <div class="modal-body">
+          <div class="admin-info-box">
+            <strong>Secure GitHub Admin Login:</strong> Enter your GitHub Personal Access Token (with <em>Issues</em> and <em>Contents</em> read/write access on <code>danishbabu781-hash/scholar-india-app</code>). Your token is verified directly with GitHub and kept only in your browser session.
+            <div class="admin-token-links">
+              <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener noreferrer">Create / Copy GitHub Fine-Grained Token &rarr;</a>
+            </div>
+          </div>
+
+          <div id="admin-login-error" class="form-error-banner hidden" role="alert"></div>
+
+          <div class="submit-grid">
+            <div class="submit-field submit-field--full">
+              <label for="admin-token-input">GitHub Admin Access Token <span class="req">*</span></label>
+              <input type="password" id="admin-token-input" required autocomplete="off" placeholder="github_pat_... or ghp_..." />
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <span class="docs-badge">Session-only authentication</span>
+          <div class="modal-footer-right">
+            <button type="button" id="admin-cancel-btn" class="btn-outline">Close</button>
+            <button type="submit" id="admin-login-btn" class="btn-primary">Sign In as Admin</button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Admin Dashboard View -->
+      <div id="admin-dashboard-view" class="admin-dashboard hidden">
+        <div class="modal-body">
+          <div class="admin-topbar">
+            <div class="admin-user-pill">
+              <span>Signed in as</span>
+              <strong id="admin-username">@admin</strong>
+            </div>
+            <div class="admin-topbar-actions">
+              <button type="button" id="admin-refresh-btn" class="btn-outline">Refresh Queue</button>
+              <button type="button" id="admin-logout-btn" class="btn-danger-ghost">Sign Out</button>
+            </div>
+          </div>
+
+          <div id="admin-action-error" class="form-error-banner hidden" role="alert"></div>
+
+          <section class="modal-section" aria-labelledby="admin-pending-heading">
+            <div class="docs-header">
+              <h3 id="admin-pending-heading">Pending Submissions Queue</h3>
+              <span id="admin-pending-count" class="filter-value-pill">0 pending</span>
+            </div>
+            <div id="admin-pending-list" class="admin-list"></div>
+          </section>
+
+          <section class="modal-section" aria-labelledby="admin-published-heading">
+            <div class="docs-header">
+              <h3 id="admin-published-heading">Published in GitHub Database</h3>
+              <span id="admin-published-count" class="filter-value-pill">0 live</span>
+            </div>
+            <div id="admin-published-list" class="admin-list"></div>
+          </section>
+        </div>
+
+        <div class="modal-footer">
+          <span class="docs-badge">Approved scholarships auto-deploy to GitHub Pages</span>
+          <div class="modal-footer-right">
+            <button type="button" id="admin-close-footer-btn" class="btn-primary">Done</button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
