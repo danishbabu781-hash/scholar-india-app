@@ -1,0 +1,901 @@
+(function () {
+  "use strict";
+
+  const STORAGE_KEYS = {
+    SHORTLIST: "scholarindia_shortlist_v1",
+    DOC_CHECKS: "scholarindia_doc_checks_v1"
+  };
+
+  const SCHOLARSHIPS = Array.isArray(window.SCHOLARSHIPS_DATA) ? window.SCHOLARSHIPS_DATA : [];
+
+  const DEFAULT_FILTERS = {
+    search: "",
+    level: "all",
+    stream: "all",
+    category: "all",
+    gender: "all",
+    income: "any",
+    marks: "",
+    state: "all",
+    provider: "all",
+    sortBy: "relevance",
+    viewMode: "all",
+    activePreset: null
+  };
+
+  const state = {
+    filters: { ...DEFAULT_FILTERS },
+    shortlist: loadJsonSet(STORAGE_KEYS.SHORTLIST),
+    docChecks: loadJsonObject(STORAGE_KEYS.DOC_CHECKS),
+    openModalId: null,
+    lastFocusedElement: null
+  };
+
+  // DOM References
+  const els = {
+    navAllBtn: document.getElementById("nav-all-btn"),
+    navShortlistBtn: document.getElementById("nav-shortlist-btn"),
+    navAllCount: document.getElementById("nav-all-count"),
+    navShortlistCount: document.getElementById("nav-shortlist-count"),
+
+    keywordSearch: document.getElementById("keyword-search"),
+    clearSearchBtn: document.getElementById("clear-search-btn"),
+    finderForm: document.getElementById("finder-form"),
+    finderState: document.getElementById("finder-state"),
+    finderLiveBadge: document.getElementById("finder-live-badge"),
+    finderResetBtn: document.getElementById("finder-reset-btn"),
+    finderSubmitLabel: document.getElementById("finder-submit-label"),
+    presetChips: document.querySelectorAll(".preset-chip"),
+    filterKeyControls: document.querySelectorAll("[data-filter-key]"),
+    resultsSection: document.querySelector(".results-section"),
+
+    filterSidebar: document.getElementById("filter-sidebar"),
+    filterBackdrop: document.getElementById("filter-backdrop"),
+    openFiltersBtn: document.getElementById("open-filters-btn"),
+    closeFiltersBtn: document.getElementById("close-filters-btn"),
+    mobileFilterBadge: document.getElementById("mobile-filter-badge"),
+    resetFiltersBtn: document.getElementById("reset-filters-btn"),
+
+    filterLevel: document.getElementById("filter-level"),
+    filterStream: document.getElementById("filter-stream"),
+    filterCategory: document.getElementById("filter-category"),
+    filterGender: document.getElementById("filter-gender"),
+    filterIncome: document.getElementById("filter-income"),
+    incomeDisplay: document.getElementById("income-display"),
+    filterMarksRange: document.getElementById("filter-marks-range"),
+    filterMarks: document.getElementById("filter-marks"),
+    marksDisplay: document.getElementById("marks-display"),
+    filterState: document.getElementById("filter-state"),
+    filterProvider: document.getElementById("filter-provider"),
+
+    counterTotal: document.getElementById("counter-total"),
+    counterMatching: document.getElementById("counter-matching"),
+    counterSaved: document.getElementById("counter-saved"),
+    counterViewButtons: document.querySelectorAll("[data-counter-view]"),
+
+    resultsHeading: document.getElementById("results-heading"),
+    resultsCount: document.getElementById("results-count"),
+    sortSelect: document.getElementById("sort-select"),
+    clearShortlistBtn: document.getElementById("clear-shortlist-btn"),
+    activeFiltersBar: document.getElementById("active-filters-bar"),
+    scholarshipGrid: document.getElementById("scholarship-grid"),
+
+    emptyState: document.getElementById("empty-state"),
+    emptyTitle: document.getElementById("empty-title"),
+    emptyDescription: document.getElementById("empty-description"),
+    emptyCtaBtn: document.getElementById("empty-cta-btn"),
+
+    modal: document.getElementById("detail-modal"),
+    modalCloseBtn: document.getElementById("modal-close-btn"),
+    modalBadges: document.getElementById("modal-badges"),
+    modalTitle: document.getElementById("modal-title"),
+    modalProvider: document.getElementById("modal-provider"),
+    modalSummary: document.getElementById("modal-summary"),
+    modalHighlights: document.getElementById("modal-highlights"),
+    modalEligibility: document.getElementById("modal-eligibility"),
+    modalBenefits: document.getElementById("modal-benefits"),
+    modalProcedure: document.getElementById("modal-procedure"),
+    docsProgressLabel: document.getElementById("docs-progress-label"),
+    docsProgressFill: document.getElementById("docs-progress-fill"),
+    modalDocsList: document.getElementById("modal-docs-list"),
+    modalShortlistBtn: document.getElementById("modal-shortlist-btn"),
+    modalShortlistLabel: document.getElementById("modal-shortlist-label"),
+    modalPortalLink: document.getElementById("modal-portal-link"),
+
+    toast: document.getElementById("toast")
+  };
+
+  let toastTimer = null;
+
+  // Storage Helpers
+  function loadJsonSet(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveSet(key, set) {
+    try {
+      localStorage.setItem(key, JSON.stringify([...set]));
+    } catch {
+      // Ignore quota/storage errors in restricted contexts
+    }
+  }
+
+  function loadJsonObject(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveObject(key, obj) {
+    try {
+      localStorage.setItem(key, JSON.stringify(obj));
+    } catch {
+      // Ignore quota/storage errors
+    }
+  }
+
+  // Formatting Helpers
+  function formatINR(amount) {
+    if (amount === null || amount === undefined) return "No Income Cap";
+    return "₹" + Number(amount).toLocaleString("en-IN");
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function getProviderBadgeClass(providerType) {
+    switch (providerType) {
+      case "Central Govt":
+        return "badge-central";
+      case "AICTE / UGC":
+        return "badge-aicte";
+      case "State Portal":
+        return "badge-state";
+      case "Educational Institution":
+        return "badge-institution";
+      default:
+        return "badge-private";
+    }
+  }
+
+  function formatStatesLabel(states) {
+    if (!Array.isArray(states) || states.length === 0 || states.includes("All India")) {
+      return "All India";
+    }
+    if (states.length > 3) {
+      return "North Eastern States";
+    }
+    return states.join(", ");
+  }
+
+  function showToast(message) {
+    if (!els.toast) return;
+    els.toast.textContent = message;
+    els.toast.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      els.toast.classList.add("hidden");
+    }, 2400);
+  }
+
+  // Filtering & Sorting Engine
+  function matchesFilters(item, f) {
+    if (f.viewMode === "shortlist" && !state.shortlist.has(item.id)) {
+      return false;
+    }
+
+    if (f.level !== "all" && !item.levels.includes(f.level)) {
+      return false;
+    }
+
+    if (f.stream !== "all") {
+      const matchesStream =
+        item.streams.includes(f.stream) || item.streams.includes("General / Any Stream");
+      if (!matchesStream) return false;
+    }
+
+    if (f.category !== "all" && !item.categories.includes(f.category)) {
+      return false;
+    }
+
+    if (f.gender !== "all") {
+      if (item.gender !== "All" && item.gender !== f.gender) {
+        return false;
+      }
+    }
+
+    if (f.income !== "any") {
+      const userIncome = Number(f.income);
+      if (item.maxIncome !== null && userIncome > item.maxIncome) {
+        return false;
+      }
+    }
+
+    if (f.marks !== "" && Number(f.marks) > 0) {
+      const userMarks = Number(f.marks);
+      if (item.minMarks > userMarks) {
+        return false;
+      }
+    }
+
+    if (f.state !== "all") {
+      const states = Array.isArray(item.states) ? item.states : ["All India"];
+      if (!states.includes("All India") && !states.includes(f.state)) {
+        return false;
+      }
+    }
+
+    if (f.provider !== "all" && item.providerType !== f.provider) {
+      return false;
+    }
+
+    if (f.search.trim() !== "") {
+      const normalize = (str) => str.toLowerCase().replace(/[-/]+/g, " ");
+      const tokens = normalize(f.search.trim())
+        .split(/\s+/)
+        .filter(Boolean);
+      const haystack = normalize(
+        [
+          item.title,
+          item.provider,
+          item.providerType,
+          item.portalName,
+          item.summary,
+          item.benefitsDetail,
+          item.eligibilityNotes,
+          (item.states || []).join(" "),
+          item.levels.join(" "),
+          item.streams.join(" "),
+          item.categories.join(" "),
+          item.documents.join(" "),
+          item.tags.join(" ")
+        ].join(" ")
+      );
+
+      const allTokensPresent = tokens.every((token) => haystack.includes(token));
+      if (!allTokensPresent) return false;
+    }
+
+    return true;
+  }
+
+  function sortScholarships(list, sortBy) {
+    const copy = [...list];
+    switch (sortBy) {
+      case "amount-desc":
+        return copy.sort((a, b) => b.awardAmountNumeric - a.awardAmountNumeric);
+      case "marks-asc":
+        return copy.sort((a, b) => a.minMarks - b.minMarks || b.awardAmountNumeric - a.awardAmountNumeric);
+      case "income-desc":
+        return copy.sort((a, b) => {
+          const incA = a.maxIncome === null ? Number.MAX_SAFE_INTEGER : a.maxIncome;
+          const incB = b.maxIncome === null ? Number.MAX_SAFE_INTEGER : b.maxIncome;
+          return incB - incA;
+        });
+      default:
+        return copy;
+    }
+  }
+
+  function getActiveFilterEntries() {
+    const f = state.filters;
+    const entries = [];
+    if (f.search.trim()) entries.push({ key: "search", label: `Keyword: "${f.search.trim()}"` });
+    if (f.level !== "all") entries.push({ key: "level", label: `Level: ${f.level}` });
+    if (f.stream !== "all") entries.push({ key: "stream", label: `Stream: ${f.stream}` });
+    if (f.category !== "all") entries.push({ key: "category", label: `Category: ${f.category}` });
+    if (f.gender !== "all") entries.push({ key: "gender", label: `Gender: ${f.gender}` });
+    if (f.income !== "any") entries.push({ key: "income", label: `Income ≤ ${formatINR(f.income)}` });
+    if (f.marks !== "" && Number(f.marks) > 0) entries.push({ key: "marks", label: `Marks: ${f.marks}%` });
+    if (f.state !== "all") entries.push({ key: "state", label: `State: ${f.state}` });
+    if (f.provider !== "all") entries.push({ key: "provider", label: `Provider: ${f.provider}` });
+    return entries;
+  }
+
+  // Rendering
+  function render() {
+    const matchingAll = SCHOLARSHIPS.filter((item) =>
+      matchesFilters(item, { ...state.filters, viewMode: "all" })
+    );
+    const filtered = sortScholarships(
+      state.filters.viewMode === "shortlist"
+        ? matchingAll.filter((item) => state.shortlist.has(item.id))
+        : matchingAll,
+      state.filters.sortBy
+    );
+
+    syncControlsFromState();
+    renderNavCounts();
+    renderSummaryCounters(matchingAll.length);
+    renderActiveFilterChips();
+    renderResultsHeader(filtered.length);
+    renderCards(filtered);
+  }
+
+  function renderSummaryCounters(matchingCount) {
+    if (els.counterTotal) els.counterTotal.textContent = String(SCHOLARSHIPS.length);
+    if (els.counterMatching) els.counterMatching.textContent = String(matchingCount);
+    if (els.counterSaved) els.counterSaved.textContent = String(state.shortlist.size);
+    if (els.finderLiveBadge) {
+      els.finderLiveBadge.textContent = `${matchingCount} matching`;
+    }
+    if (els.finderSubmitLabel) {
+      els.finderSubmitLabel.textContent = `Show ${matchingCount} Available Scholarship${matchingCount === 1 ? "" : "s"}`;
+    }
+  }
+
+  function syncControlsFromState() {
+    const f = state.filters;
+    els.keywordSearch.value = f.search;
+    els.clearSearchBtn.classList.toggle("hidden", f.search.length === 0);
+
+    els.filterKeyControls.forEach((control) => {
+      const key = control.dataset.filterKey;
+      if (key && key in f) {
+        control.value = f[key];
+      }
+    });
+
+    els.incomeDisplay.textContent = f.income === "any" ? "Any" : `≤ ${formatINR(f.income)}`;
+
+    const numericMarks = f.marks === "" ? 0 : Number(f.marks);
+    els.filterMarksRange.value = String(numericMarks);
+    els.marksDisplay.textContent = numericMarks > 0 ? `${numericMarks}%` : "Any";
+
+    els.sortSelect.value = f.sortBy;
+
+    els.presetChips.forEach((chip) => {
+      chip.classList.toggle("is-active", chip.dataset.preset === f.activePreset);
+    });
+
+    const isShortlist = f.viewMode === "shortlist";
+    els.navAllBtn.classList.toggle("is-active", !isShortlist);
+    els.navAllBtn.setAttribute("aria-pressed", String(!isShortlist));
+    els.navShortlistBtn.classList.toggle("is-active", isShortlist);
+    els.navShortlistBtn.setAttribute("aria-pressed", String(isShortlist));
+    els.clearShortlistBtn.classList.toggle("hidden", !isShortlist || state.shortlist.size === 0);
+  }
+
+  function renderNavCounts() {
+    els.navAllCount.textContent = String(SCHOLARSHIPS.length);
+    els.navShortlistCount.textContent = String(state.shortlist.size);
+  }
+
+  function renderActiveFilterChips() {
+    const entries = getActiveFilterEntries();
+    els.mobileFilterBadge.classList.toggle("hidden", entries.length === 0);
+
+    if (entries.length === 0) {
+      els.activeFiltersBar.classList.add("hidden");
+      els.activeFiltersBar.innerHTML = "";
+      return;
+    }
+
+    els.activeFiltersBar.classList.remove("hidden");
+    els.activeFiltersBar.innerHTML =
+      entries
+        .map(
+          (entry) => `
+        <span class="active-chip">
+          <span>${escapeHtml(entry.label)}</span>
+          <button type="button" data-clear-key="${escapeHtml(entry.key)}" aria-label="Remove ${escapeHtml(entry.label)}">&times;</button>
+        </span>`
+        )
+        .join("") +
+      `<button type="button" id="inline-reset-btn" class="text-btn">Clear all</button>`;
+  }
+
+  function renderResultsHeader(visibleCount) {
+    const isShortlist = state.filters.viewMode === "shortlist";
+    if (isShortlist) {
+      els.resultsHeading.textContent = "My Shortlisted Scholarships";
+      els.resultsCount.textContent = `Showing ${visibleCount} of ${state.shortlist.size} saved scholarship${state.shortlist.size === 1 ? "" : "s"}`;
+    } else {
+      els.resultsHeading.textContent = "Eligible Scholarships";
+      els.resultsCount.textContent = `Showing ${visibleCount} of ${SCHOLARSHIPS.length} curated schemes`;
+    }
+  }
+
+  function renderCards(items) {
+    if (items.length === 0) {
+      els.scholarshipGrid.innerHTML = "";
+      els.scholarshipGrid.classList.add("hidden");
+      els.emptyState.classList.remove("hidden");
+
+      const isShortlistEmpty = state.filters.viewMode === "shortlist" && state.shortlist.size === 0;
+      if (isShortlistEmpty) {
+        els.emptyTitle.textContent = "Your shortlist is empty";
+        els.emptyDescription.textContent =
+          "Bookmark scholarships you qualify for so you can track required documents and deadlines in one place.";
+        els.emptyCtaBtn.textContent = "Browse All Scholarships";
+        els.emptyCtaBtn.dataset.action = "browse-all";
+      } else {
+        els.emptyTitle.textContent = "No matching scholarships found";
+        els.emptyDescription.textContent =
+          "Try adjusting your family income ceiling, academic percentage, category, or search keywords.";
+        els.emptyCtaBtn.textContent = "Reset All Filters";
+        els.emptyCtaBtn.dataset.action = "reset-filters";
+      }
+      return;
+    }
+
+    els.emptyState.classList.add("hidden");
+    els.scholarshipGrid.classList.remove("hidden");
+
+    els.scholarshipGrid.innerHTML = items
+      .map((item) => {
+        const isSaved = state.shortlist.has(item.id);
+        const badgeClass = getProviderBadgeClass(item.providerType);
+        const incomeLabel = item.maxIncome === null ? "No Income Cap" : `Income ≤ ${formatINR(item.maxIncome)}`;
+        const marksLabel = item.minMarks > 0 ? `Min ${item.minMarks}%` : "No % Cutoff";
+        const genderLabel = item.gender === "All" ? "All Genders" : `${item.gender} Only`;
+        const stateLabel = formatStatesLabel(item.states);
+
+        return `
+          <article class="scholarship-card" data-id="${escapeHtml(item.id)}">
+            <div class="card-top">
+              <span class="provider-badge ${badgeClass}">${escapeHtml(item.providerType)}</span>
+              <button
+                type="button"
+                class="bookmark-btn ${isSaved ? "is-saved" : ""}"
+                data-action="toggle-save"
+                data-id="${escapeHtml(item.id)}"
+                aria-pressed="${isSaved}"
+                aria-label="${isSaved ? "Remove from shortlist" : "Save to shortlist"}"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                </svg>
+                <span>${isSaved ? "Saved" : "Save"}</span>
+              </button>
+            </div>
+
+            <h3 class="card-title">${escapeHtml(item.title)}</h3>
+            <p class="card-provider">${escapeHtml(item.provider)}</p>
+
+            <div class="card-award">
+              <span class="award-amount">${escapeHtml(item.awardDisplay)}</span>
+              <span class="award-window">${escapeHtml(item.window)}</span>
+            </div>
+
+            <div class="card-criteria">
+              <span class="criteria-pill">${escapeHtml(item.levels.join(" / "))}</span>
+              <span class="criteria-pill">${escapeHtml(stateLabel)}</span>
+              <span class="criteria-pill">${escapeHtml(incomeLabel)}</span>
+              <span class="criteria-pill">${escapeHtml(marksLabel)}</span>
+              <span class="criteria-pill">${escapeHtml(genderLabel)}</span>
+            </div>
+
+            <p class="card-summary">${escapeHtml(item.summary)}</p>
+
+            <div class="card-footer">
+              <span class="docs-badge">${item.documents.length} docs required</span>
+              <div class="card-actions">
+                <button type="button" class="btn-primary" data-action="open-modal" data-id="${escapeHtml(item.id)}">
+                  View Details
+                </button>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  // Modal Logic
+  function openModal(scholarshipId) {
+    const item = SCHOLARSHIPS.find((s) => s.id === scholarshipId);
+    if (!item) return;
+
+    state.openModalId = item.id;
+    state.lastFocusedElement = document.activeElement;
+
+    const badgeClass = getProviderBadgeClass(item.providerType);
+    els.modalBadges.innerHTML = `
+      <span class="provider-badge ${badgeClass}">${escapeHtml(item.providerType)}</span>
+      <span class="criteria-pill">${escapeHtml(item.portalName)}</span>
+    `;
+
+    els.modalTitle.textContent = item.title;
+    els.modalProvider.textContent = item.provider;
+    els.modalSummary.textContent = item.summary;
+
+    els.modalHighlights.innerHTML = `
+      <div class="highlight-box">
+        <span class="highlight-label">Award / Benefit</span>
+        <span class="highlight-value">${escapeHtml(item.awardDisplay)}</span>
+      </div>
+      <div class="highlight-box">
+        <span class="highlight-label">Income Limit</span>
+        <span class="highlight-value">${escapeHtml(formatINR(item.maxIncome))}</span>
+      </div>
+      <div class="highlight-box">
+        <span class="highlight-label">Min Marks</span>
+        <span class="highlight-value">${item.minMarks > 0 ? `${item.minMarks}%` : "No Cutoff"}</span>
+      </div>
+      <div class="highlight-box">
+        <span class="highlight-label">Typical Window</span>
+        <span class="highlight-value">${escapeHtml(item.window)}</span>
+      </div>
+    `;
+
+    els.modalEligibility.innerHTML = `
+      <div class="eligibility-item">
+        <dt>Course Levels</dt>
+        <dd>${escapeHtml(item.levels.join(", "))}</dd>
+      </div>
+      <div class="eligibility-item">
+        <dt>Eligible Streams</dt>
+        <dd>${escapeHtml(item.streams.join(", "))}</dd>
+      </div>
+      <div class="eligibility-item">
+        <dt>Social Categories</dt>
+        <dd>${escapeHtml(item.categories.join(", "))}</dd>
+      </div>
+      <div class="eligibility-item">
+        <dt>Gender Eligibility</dt>
+        <dd>${escapeHtml(item.gender === "All" ? "Open to All Genders" : `${item.gender} Students Only`)}</dd>
+      </div>
+      <div class="eligibility-item eligibility-item--full">
+        <dt>State / Domicile</dt>
+        <dd>${escapeHtml(Array.isArray(item.states) ? item.states.join(", ") : "All India")}</dd>
+      </div>
+    `;
+
+    els.modalBenefits.innerHTML = `
+      <p><strong>Financial Assistance:</strong> ${escapeHtml(item.benefitsDetail)}</p>
+      <p><strong>Additional Conditions:</strong> ${escapeHtml(item.eligibilityNotes)}</p>
+    `;
+
+    const steps = Array.isArray(item.applicationSteps) ? item.applicationSteps : [];
+    els.modalProcedure.innerHTML = steps
+      .map((step) => `<li><span>${escapeHtml(step)}</span></li>`)
+      .join("");
+
+    renderModalChecklist(item);
+    updateModalShortlistButton(item.id);
+
+    els.modalPortalLink.href = item.portalUrl;
+    els.modal.classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+    els.modalCloseBtn.focus();
+  }
+
+  function updateChecklistProgress(item) {
+    const checkedIndices = new Set(state.docChecks[item.id] || []);
+    const total = item.documents.length;
+    const readyCount = item.documents.filter((_, idx) => checkedIndices.has(idx)).length;
+    const pct = total > 0 ? Math.round((readyCount / total) * 100) : 0;
+
+    els.docsProgressLabel.textContent = `${readyCount} of ${total} ready`;
+    els.docsProgressFill.style.width = `${pct}%`;
+  }
+
+  function renderModalChecklist(item) {
+    const checkedIndices = new Set(state.docChecks[item.id] || []);
+    updateChecklistProgress(item);
+
+    els.modalDocsList.innerHTML = item.documents
+      .map((doc, idx) => {
+        const checked = checkedIndices.has(idx);
+        return `
+          <li class="doc-item ${checked ? "is-checked" : ""}">
+            <label>
+              <input type="checkbox" data-doc-index="${idx}" ${checked ? "checked" : ""} />
+              <span>${escapeHtml(doc)}</span>
+            </label>
+          </li>
+        `;
+      })
+      .join("");
+  }
+
+  function updateModalShortlistButton(id) {
+    const isSaved = state.shortlist.has(id);
+    els.modalShortlistBtn.classList.toggle("is-saved", isSaved);
+    els.modalShortlistBtn.setAttribute("aria-pressed", String(isSaved));
+    els.modalShortlistLabel.textContent = isSaved ? "Saved in Shortlist" : "Save to Shortlist";
+  }
+
+  function closeModal() {
+    if (els.modal.classList.contains("hidden")) return;
+    els.modal.classList.add("hidden");
+    document.body.style.overflow = "";
+    state.openModalId = null;
+    if (state.lastFocusedElement && typeof state.lastFocusedElement.focus === "function") {
+      state.lastFocusedElement.focus();
+    }
+  }
+
+  // Shortlist Actions
+  function toggleShortlist(id) {
+    const item = SCHOLARSHIPS.find((s) => s.id === id);
+    if (!item) return;
+
+    if (state.shortlist.has(id)) {
+      state.shortlist.delete(id);
+      showToast(`Removed "${item.title}" from shortlist`);
+    } else {
+      state.shortlist.add(id);
+      showToast(`Saved "${item.title}" to shortlist`);
+    }
+    saveSet(STORAGE_KEYS.SHORTLIST, state.shortlist);
+
+    if (state.openModalId === id) {
+      updateModalShortlistButton(id);
+    }
+    render();
+  }
+
+  function clearShortlist() {
+    if (state.shortlist.size === 0) return;
+    state.shortlist.clear();
+    saveSet(STORAGE_KEYS.SHORTLIST, state.shortlist);
+    showToast("Shortlist cleared");
+    render();
+  }
+
+  // Filter Actions
+  function resetFilters(keepViewMode = true) {
+    const currentView = keepViewMode ? state.filters.viewMode : "all";
+    state.filters = { ...DEFAULT_FILTERS, viewMode: currentView };
+    render();
+  }
+
+  function applyPreset(presetName) {
+    if (state.filters.activePreset === presetName) {
+      resetFilters(true);
+      return;
+    }
+
+    state.filters = { ...DEFAULT_FILTERS, viewMode: state.filters.viewMode, activePreset: presetName };
+    switch (presetName) {
+      case "girl":
+        state.filters.gender = "Female";
+        break;
+      case "engineering":
+        state.filters.stream = "Engineering & Tech";
+        break;
+      case "low-income":
+        state.filters.income = "250000";
+        break;
+      case "sc-st-obc":
+        state.filters.search = "Post Matric";
+        break;
+      case "private":
+        state.filters.provider = "Private / CSR";
+        break;
+    }
+    render();
+  }
+
+  function openMobileFilters() {
+    els.filterSidebar.classList.add("is-open");
+    els.filterBackdrop.classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeMobileFilters() {
+    els.filterSidebar.classList.remove("is-open");
+    els.filterBackdrop.classList.add("hidden");
+    if (els.modal.classList.contains("hidden")) {
+      document.body.style.overflow = "";
+    }
+  }
+
+  // Event Listeners
+  function bindEvents() {
+    els.navAllBtn.addEventListener("click", () => {
+      state.filters.viewMode = "all";
+      render();
+    });
+
+    els.navShortlistBtn.addEventListener("click", () => {
+      state.filters.viewMode = "shortlist";
+      render();
+    });
+
+    els.keywordSearch.addEventListener("input", (e) => {
+      state.filters.search = e.target.value;
+      state.filters.activePreset = null;
+      render();
+    });
+
+    els.clearSearchBtn.addEventListener("click", () => {
+      state.filters.search = "";
+      state.filters.activePreset = null;
+      render();
+      els.keywordSearch.focus();
+    });
+
+    els.presetChips.forEach((chip) => {
+      chip.addEventListener("click", () => applyPreset(chip.dataset.preset));
+    });
+
+    els.filterKeyControls.forEach((control) => {
+      const key = control.dataset.filterKey;
+      if (!key) return;
+
+      if (key === "marks") {
+        control.addEventListener("input", (e) => {
+          const raw = e.target.value;
+          if (raw === "") {
+            state.filters.marks = "";
+          } else {
+            const clamped = Math.max(0, Math.min(100, Number(raw)));
+            state.filters.marks = clamped > 0 ? String(clamped) : "";
+          }
+          state.filters.activePreset = null;
+          render();
+        });
+        return;
+      }
+
+      control.addEventListener("change", (e) => {
+        state.filters[key] = e.target.value;
+        state.filters.activePreset = null;
+        render();
+      });
+    });
+
+    els.filterMarksRange.addEventListener("input", (e) => {
+      const val = Number(e.target.value);
+      state.filters.marks = val > 0 ? String(val) : "";
+      state.filters.activePreset = null;
+      render();
+    });
+
+    if (els.finderResetBtn) {
+      els.finderResetBtn.addEventListener("click", () => {
+        resetFilters(true);
+        showToast("Personal details cleared");
+      });
+    }
+
+    if (els.finderForm) {
+      els.finderForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        state.filters.viewMode = "all";
+        render();
+        if (els.resultsSection) {
+          els.resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        const count = els.counterMatching ? els.counterMatching.textContent : "0";
+        showToast(`Found ${count} matching scholarship${count === "1" ? "" : "s"}`);
+      });
+    }
+
+    els.counterViewButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.filters.viewMode = btn.dataset.counterView;
+        render();
+      });
+    });
+
+    els.sortSelect.addEventListener("change", (e) => {
+      state.filters.sortBy = e.target.value;
+      render();
+    });
+
+    els.resetFiltersBtn.addEventListener("click", () => {
+      resetFilters(true);
+      showToast("All filters reset");
+    });
+
+    els.clearShortlistBtn.addEventListener("click", clearShortlist);
+
+    els.emptyCtaBtn.addEventListener("click", () => {
+      if (els.emptyCtaBtn.dataset.action === "browse-all") {
+        state.filters.viewMode = "all";
+        render();
+      } else {
+        resetFilters(true);
+      }
+    });
+
+    els.activeFiltersBar.addEventListener("click", (e) => {
+      const clearBtn = e.target.closest("button[data-clear-key]");
+      if (clearBtn) {
+        const key = clearBtn.dataset.clearKey;
+        state.filters[key] = DEFAULT_FILTERS[key];
+        state.filters.activePreset = null;
+        render();
+        return;
+      }
+      if (e.target.id === "inline-reset-btn") {
+        resetFilters(true);
+      }
+    });
+
+    els.scholarshipGrid.addEventListener("click", (e) => {
+      const actionBtn = e.target.closest("button[data-action]");
+      if (actionBtn) {
+        const { action, id } = actionBtn.dataset;
+        if (action === "toggle-save") {
+          toggleShortlist(id);
+          return;
+        }
+        if (action === "open-modal") {
+          openModal(id);
+          return;
+        }
+      }
+
+      const card = e.target.closest(".scholarship-card[data-id]");
+      if (card) {
+        openModal(card.dataset.id);
+      }
+    });
+
+    // Modal Events
+    els.modalCloseBtn.addEventListener("click", closeModal);
+    els.modal.addEventListener("click", (e) => {
+      if (e.target === els.modal) closeModal();
+    });
+
+    els.modalShortlistBtn.addEventListener("click", () => {
+      if (state.openModalId) toggleShortlist(state.openModalId);
+    });
+
+    els.modalDocsList.addEventListener("change", (e) => {
+      const checkbox = e.target.closest('input[type="checkbox"][data-doc-index]');
+      if (!checkbox || !state.openModalId) return;
+
+      const idx = Number(checkbox.dataset.docIndex);
+      const item = SCHOLARSHIPS.find((s) => s.id === state.openModalId);
+      if (!item) return;
+
+      const existing = new Set(state.docChecks[item.id] || []);
+      if (checkbox.checked) {
+        existing.add(idx);
+      } else {
+        existing.delete(idx);
+      }
+      state.docChecks[item.id] = [...existing];
+      saveObject(STORAGE_KEYS.DOC_CHECKS, state.docChecks);
+      const docItem = checkbox.closest(".doc-item");
+      if (docItem) {
+        docItem.classList.toggle("is-checked", checkbox.checked);
+      }
+      updateChecklistProgress(item);
+    });
+
+    // Mobile Drawer Events
+    els.openFiltersBtn.addEventListener("click", openMobileFilters);
+    els.closeFiltersBtn.addEventListener("click", closeMobileFilters);
+    els.filterBackdrop.addEventListener("click", closeMobileFilters);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (!els.modal.classList.contains("hidden")) {
+          closeModal();
+        } else if (els.filterSidebar.classList.contains("is-open")) {
+          closeMobileFilters();
+        }
+      }
+    });
+  }
+
+  // Initialize
+  if (els.finderState && els.filterState) {
+    els.finderState.innerHTML = els.filterState.innerHTML;
+  }
+  bindEvents();
+  render();
+})();
