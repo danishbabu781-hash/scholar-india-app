@@ -4,7 +4,9 @@
   const STORAGE_KEYS = {
     SHORTLIST: "scholarindia_shortlist_v1",
     DOC_CHECKS: "scholarindia_doc_checks_v1",
-    CUSTOM_SCHOLARSHIPS: "scholarindia_custom_scholarships_v1"
+    CUSTOM_SCHOLARSHIPS: "scholarindia_custom_scholarships_v1",
+    ADMIN_TOKEN: "scholarindia_admin_token_v1",
+    ADMIN_USER: "scholarindia_admin_user_v1"
   };
 
   const BASE_SCHOLARSHIPS = Array.isArray(window.SCHOLARSHIPS_DATA) ? window.SCHOLARSHIPS_DATA : [];
@@ -35,6 +37,10 @@
     ogdScholarships: [],
     shortlist: loadJsonSet(STORAGE_KEYS.SHORTLIST),
     docChecks: loadJsonObject(STORAGE_KEYS.DOC_CHECKS),
+    adminToken: loadSessionString(STORAGE_KEYS.ADMIN_TOKEN),
+    adminUser: loadSessionString(STORAGE_KEYS.ADMIN_USER),
+    pendingSubmissions: [],
+    pendingCount: 0,
     openModalId: null,
     lastFocusedElement: null
   };
@@ -55,9 +61,11 @@
   const els = {
     navAllBtn: document.getElementById("nav-all-btn"),
     navShortlistBtn: document.getElementById("nav-shortlist-btn"),
+    openAdminModalBtn: document.getElementById("open-admin-modal-btn"),
     openSubmitModalBtn: document.getElementById("open-submit-modal-btn"),
     navAllCount: document.getElementById("nav-all-count"),
     navShortlistCount: document.getElementById("nav-shortlist-count"),
+    navPendingCount: document.getElementById("nav-pending-count"),
 
     keywordSearch: document.getElementById("keyword-search"),
     clearSearchBtn: document.getElementById("clear-search-btn"),
@@ -128,11 +136,28 @@
     submitModalCloseBtn: document.getElementById("submit-modal-close-btn"),
     submitForm: document.getElementById("submit-scholarship-form"),
     submitFormError: document.getElementById("submit-form-error"),
-    submitCopyJsonBtn: document.getElementById("submit-copy-json-btn"),
     submitCancelBtn: document.getElementById("submit-cancel-btn"),
     submitGithubBtn: document.getElementById("submit-github-btn"),
     subStateSelect: document.getElementById("sub-state"),
     storageModeStatus: document.getElementById("storage-mode-status"),
+
+    adminModal: document.getElementById("admin-modal"),
+    adminModalCloseBtn: document.getElementById("admin-modal-close-btn"),
+    adminLoginForm: document.getElementById("admin-login-form"),
+    adminTokenInput: document.getElementById("admin-token-input"),
+    adminLoginBtn: document.getElementById("admin-login-btn"),
+    adminLoginError: document.getElementById("admin-login-error"),
+    adminCancelBtn: document.getElementById("admin-cancel-btn"),
+    adminDashboardView: document.getElementById("admin-dashboard-view"),
+    adminUsername: document.getElementById("admin-username"),
+    adminRefreshBtn: document.getElementById("admin-refresh-btn"),
+    adminLogoutBtn: document.getElementById("admin-logout-btn"),
+    adminActionError: document.getElementById("admin-action-error"),
+    adminPendingCount: document.getElementById("admin-pending-count"),
+    adminPendingList: document.getElementById("admin-pending-list"),
+    adminPublishedCount: document.getElementById("admin-published-count"),
+    adminPublishedList: document.getElementById("admin-published-list"),
+    adminCloseFooterBtn: document.getElementById("admin-close-footer-btn"),
 
     toast: document.getElementById("toast")
   };
@@ -173,6 +198,26 @@
       localStorage.setItem(key, JSON.stringify(obj));
     } catch {
       // Ignore quota/storage errors
+    }
+  }
+
+  function loadSessionString(key) {
+    try {
+      return sessionStorage.getItem(key) || "";
+    } catch {
+      return "";
+    }
+  }
+
+  function saveSessionString(key, value) {
+    try {
+      if (value) {
+        sessionStorage.setItem(key, value);
+      } else {
+        sessionStorage.removeItem(key);
+      }
+    } catch {
+      // Ignore storage errors
     }
   }
 
@@ -432,6 +477,10 @@
   function renderNavCounts(totalCount) {
     els.navAllCount.textContent = String(totalCount);
     els.navShortlistCount.textContent = String(state.shortlist.size);
+    if (els.navPendingCount) {
+      els.navPendingCount.textContent = String(state.pendingCount);
+      els.navPendingCount.classList.toggle("hidden", state.pendingCount === 0);
+    }
   }
 
   function renderActiveFilterChips() {
@@ -966,6 +1015,401 @@
     }
   }
 
+  // GitHub Admin Auth, Queue Review & Database Moderation
+  function encodeBase64Utf8(str) {
+    const bytes = new TextEncoder().encode(str);
+    let binary = "";
+    bytes.forEach((b) => {
+      binary += String.fromCharCode(b);
+    });
+    return btoa(binary);
+  }
+
+  function decodeBase64Utf8(b64) {
+    const binary = atob(String(b64 || "").replace(/\s/g, ""));
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  }
+
+  async function githubApi(path, options = {}, tokenOverride = null) {
+    const token = tokenOverride ?? state.adminToken;
+    const headers = {
+      Accept: "application/vnd.github+json",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers || {})
+    };
+    const response = await fetch(`https://api.github.com${path}`, { ...options, headers });
+    const text = await response.text();
+    let payload = null;
+    try {
+      payload = text ? JSON.parse(text) : null;
+    } catch {
+      payload = null;
+    }
+    if (!response.ok) {
+      const msg = (payload && payload.message) || `GitHub API HTTP ${response.status}`;
+      throw new Error(msg);
+    }
+    return payload;
+  }
+
+  function extractSubmissionJson(issueBody) {
+    const body = String(issueBody || "");
+    const markerMatch = body.match(
+      /<!--\s*SCHOLARINDIA_JSON_START\s*-->([\s\S]*?)<!--\s*SCHOLARINDIA_JSON_END\s*-->/i
+    );
+    let raw = markerMatch ? markerMatch[1] : "";
+    if (!raw) {
+      const fenceMatch = body.match(/```json\s*([\s\S]*?)```/i);
+      raw = fenceMatch ? fenceMatch[1] : "";
+    }
+    raw = raw.replace(/```json|```/gi, "").trim();
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function loadPendingCountBadge() {
+    if (window.location.protocol === "file:") return;
+    try {
+      const issues = await githubApi(
+        `/repos/${GITHUB_REPO_SLUG}/issues?labels=scholarship-submission&state=open&per_page=30`
+      );
+      if (Array.isArray(issues)) {
+        state.pendingCount = issues.filter((iss) => !iss.pull_request).length;
+        renderNavCounts(getAllScholarships().length);
+      }
+    } catch {
+      // Ignore rate-limit or offline errors on badge check
+    }
+  }
+
+  function openAdminModal() {
+    if (!els.adminModal) return;
+    state.lastFocusedElement = document.activeElement;
+    if (els.adminLoginError) els.adminLoginError.classList.add("hidden");
+    if (els.adminActionError) els.adminActionError.classList.add("hidden");
+
+    const isLoggedIn = Boolean(state.adminToken && state.adminUser);
+    if (els.adminLoginForm) els.adminLoginForm.classList.toggle("hidden", isLoggedIn);
+    if (els.adminDashboardView) els.adminDashboardView.classList.toggle("hidden", !isLoggedIn);
+
+    els.adminModal.classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+
+    if (isLoggedIn) {
+      if (els.adminUsername) els.adminUsername.textContent = `@${state.adminUser}`;
+      loadAdminQueues();
+    } else if (els.adminTokenInput) {
+      els.adminTokenInput.focus();
+    }
+  }
+
+  function closeAdminModal() {
+    if (!els.adminModal || els.adminModal.classList.contains("hidden")) return;
+    els.adminModal.classList.add("hidden");
+    if (els.modal.classList.contains("hidden") && (!els.submitModal || els.submitModal.classList.contains("hidden"))) {
+      document.body.style.overflow = "";
+    }
+    if (state.lastFocusedElement && typeof state.lastFocusedElement.focus === "function") {
+      state.lastFocusedElement.focus();
+    }
+  }
+
+  function showAdminError(targetEl, msg) {
+    if (!targetEl) return;
+    targetEl.textContent = msg;
+    targetEl.classList.remove("hidden");
+  }
+
+  async function loginAdmin(token) {
+    const cleanToken = String(token || "").trim();
+    if (!cleanToken) {
+      showAdminError(els.adminLoginError, "Please enter a GitHub Personal Access Token.");
+      return;
+    }
+
+    if (els.adminLoginError) els.adminLoginError.classList.add("hidden");
+    if (els.adminLoginBtn) {
+      els.adminLoginBtn.disabled = true;
+      els.adminLoginBtn.textContent = "Verifying...";
+    }
+
+    try {
+      const user = await githubApi("/user", {}, cleanToken);
+      const repo = await githubApi(`/repos/${GITHUB_REPO_SLUG}`, {}, cleanToken);
+      const hasWriteAccess =
+        Boolean(repo && repo.permissions && (repo.permissions.push || repo.permissions.admin)) ||
+        (user && repo && repo.owner && user.login === repo.owner.login);
+
+      if (!hasWriteAccess) {
+        showAdminError(els.adminLoginError, "This GitHub account does not have Admin/Write access to the repository.");
+        return;
+      }
+
+      state.adminToken = cleanToken;
+      state.adminUser = user.login;
+      saveSessionString(STORAGE_KEYS.ADMIN_TOKEN, cleanToken);
+      saveSessionString(STORAGE_KEYS.ADMIN_USER, user.login);
+
+      if (els.adminTokenInput) els.adminTokenInput.value = "";
+      if (els.adminLoginForm) els.adminLoginForm.classList.add("hidden");
+      if (els.adminDashboardView) els.adminDashboardView.classList.remove("hidden");
+      if (els.adminUsername) els.adminUsername.textContent = `@${user.login}`;
+
+      showToast(`Signed in as Admin (@${user.login})`);
+      await loadAdminQueues();
+    } catch (err) {
+      showAdminError(els.adminLoginError, `Admin login failed: ${err.message}`);
+    } finally {
+      if (els.adminLoginBtn) {
+        els.adminLoginBtn.disabled = false;
+        els.adminLoginBtn.textContent = "Sign In as Admin";
+      }
+    }
+  }
+
+  function logoutAdmin() {
+    state.adminToken = "";
+    state.adminUser = "";
+    state.pendingSubmissions = [];
+    saveSessionString(STORAGE_KEYS.ADMIN_TOKEN, "");
+    saveSessionString(STORAGE_KEYS.ADMIN_USER, "");
+
+    if (els.adminDashboardView) els.adminDashboardView.classList.add("hidden");
+    if (els.adminLoginForm) els.adminLoginForm.classList.remove("hidden");
+    if (els.adminTokenInput) els.adminTokenInput.focus();
+    showToast("Signed out from Admin panel");
+  }
+
+  async function loadAdminQueues() {
+    if (!els.adminPendingList || !els.adminPublishedList) return;
+    if (els.adminActionError) els.adminActionError.classList.add("hidden");
+    els.adminPendingList.innerHTML = '<p class="admin-empty">Loading pending submissions from GitHub...</p>';
+
+    try {
+      const [issues, latestDb] = await Promise.all([
+        githubApi(`/repos/${GITHUB_REPO_SLUG}/issues?labels=scholarship-submission&state=open&per_page=50`),
+        loadRemoteJsonList("data/scholarships-db.json")
+      ]);
+
+      state.pendingSubmissions = (Array.isArray(issues) ? issues : [])
+        .filter((iss) => !iss.pull_request)
+        .map((iss) => ({
+          number: iss.number,
+          htmlUrl: iss.html_url,
+          author: iss.user ? iss.user.login : "unknown",
+          createdAt: iss.created_at ? iss.created_at.slice(0, 10) : "",
+          rawTitle: iss.title,
+          parsed: extractSubmissionJson(iss.body)
+        }));
+
+      state.pendingCount = state.pendingSubmissions.length;
+      if (latestDb.length > 0 || state.githubDbScholarships.length > 0) {
+        state.githubDbScholarships = latestDb;
+      }
+
+      renderNavCounts(getAllScholarships().length);
+      renderAdminLists();
+    } catch (err) {
+      showAdminError(els.adminActionError, `Could not load queue: ${err.message}`);
+      els.adminPendingList.innerHTML = '<p class="admin-empty">Failed to fetch pending submissions.</p>';
+    }
+  }
+
+  function renderAdminLists() {
+    if (els.adminPendingCount) {
+      els.adminPendingCount.textContent = `${state.pendingSubmissions.length} pending`;
+    }
+    if (els.adminPendingList) {
+      if (state.pendingSubmissions.length === 0) {
+        els.adminPendingList.innerHTML = '<p class="admin-empty">No pending scholarship submissions waiting for review.</p>';
+      } else {
+        els.adminPendingList.innerHTML = state.pendingSubmissions
+          .map((sub) => {
+            const p = sub.parsed;
+            const title = p ? p.title : sub.rawTitle;
+            const provider = p ? `${p.provider} (${p.providerType})` : "Unparsed issue payload";
+            const summary = p ? p.summary : "Open on GitHub to inspect raw submission details.";
+            const award = p ? p.awardDisplay : "See Issue";
+            const win = p ? p.window : "";
+            const levels = p && Array.isArray(p.levels) ? p.levels.join(" / ") : "";
+            const states = p && Array.isArray(p.states) ? p.states.join(", ") : "";
+            const portalUrl = p && p.portalUrl ? p.portalUrl : sub.htmlUrl;
+
+            return `
+              <div class="admin-item-card" data-issue-number="${sub.number}">
+                <div class="admin-item-head">
+                  <div>
+                    <h4 class="admin-item-title">${escapeHtml(title)}</h4>
+                    <p class="admin-item-meta">Issue #${sub.number} &bull; Submitted by @${escapeHtml(sub.author)} on ${escapeHtml(sub.createdAt)} &bull; ${escapeHtml(provider)}</p>
+                  </div>
+                  <span class="provider-badge badge-community">Pending Review</span>
+                </div>
+                <p class="admin-item-summary">${escapeHtml(summary)}</p>
+                <div class="admin-item-pills">
+                  <span class="criteria-pill">${escapeHtml(award)}</span>
+                  ${win ? `<span class="criteria-pill">${escapeHtml(win)}</span>` : ""}
+                  ${levels ? `<span class="criteria-pill">${escapeHtml(levels)}</span>` : ""}
+                  ${states ? `<span class="criteria-pill">${escapeHtml(states)}</span>` : ""}
+                </div>
+                <div class="admin-item-actions">
+                  <a class="text-btn" href="${escapeHtml(portalUrl)}" target="_blank" rel="noopener noreferrer">Check Official Link</a>
+                  <div class="admin-decision-btns">
+                    <button type="button" class="btn-danger-ghost" data-admin-action="reject" data-issue="${sub.number}">Reject</button>
+                    <button type="button" class="btn-approve" data-admin-action="approve" data-issue="${sub.number}">Approve &amp; Publish</button>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+    }
+
+    if (els.adminPublishedCount) {
+      els.adminPublishedCount.textContent = `${state.githubDbScholarships.length} live`;
+    }
+    if (els.adminPublishedList) {
+      if (state.githubDbScholarships.length === 0) {
+        els.adminPublishedList.innerHTML = '<p class="admin-empty">No community-approved scholarships in data/scholarships-db.json yet.</p>';
+      } else {
+        els.adminPublishedList.innerHTML = state.githubDbScholarships
+          .map(
+            (item) => `
+            <div class="admin-item-card" data-db-id="${escapeHtml(item.id)}">
+              <div class="admin-item-head">
+                <div>
+                  <h4 class="admin-item-title">${escapeHtml(item.title)}</h4>
+                  <p class="admin-item-meta">${escapeHtml(item.provider)} &bull; ${escapeHtml(item.awardDisplay)}</p>
+                </div>
+                <button type="button" class="btn-danger-ghost" data-admin-action="remove-db" data-id="${escapeHtml(item.id)}">Remove from DB</button>
+              </div>
+            </div>
+          `
+          )
+          .join("");
+      }
+    }
+  }
+
+  async function approveSubmission(issueNumber, actionBtn) {
+    if (!state.adminToken) return;
+    if (els.adminActionError) els.adminActionError.classList.add("hidden");
+    if (actionBtn) {
+      actionBtn.disabled = true;
+      actionBtn.textContent = "Approving...";
+    }
+
+    try {
+      await githubApi(`/repos/${GITHUB_REPO_SLUG}/issues/${issueNumber}/labels`, {
+        method: "POST",
+        body: JSON.stringify({ labels: ["approved"] })
+      });
+
+      const approvedItem = state.pendingSubmissions.find((s) => s.number === Number(issueNumber));
+      state.pendingSubmissions = state.pendingSubmissions.filter((s) => s.number !== Number(issueNumber));
+      state.pendingCount = state.pendingSubmissions.length;
+
+      if (approvedItem && approvedItem.parsed) {
+        const previewRecord = {
+          ...approvedItem.parsed,
+          id: `gh-preview-${issueNumber}`,
+          isCommunitySubmitted: true
+        };
+        state.githubDbScholarships.unshift(previewRecord);
+      }
+
+      render();
+      renderAdminLists();
+      showToast(`Approved #${issueNumber}! GitHub Actions is publishing it to the live DB.`);
+    } catch (err) {
+      showAdminError(els.adminActionError, `Could not approve #${issueNumber}: ${err.message}`);
+      if (actionBtn) {
+        actionBtn.disabled = false;
+        actionBtn.textContent = "Approve & Publish";
+      }
+    }
+  }
+
+  async function rejectSubmission(issueNumber, actionBtn) {
+    if (!state.adminToken) return;
+    if (els.adminActionError) els.adminActionError.classList.add("hidden");
+    if (actionBtn) {
+      actionBtn.disabled = true;
+      actionBtn.textContent = "Rejecting...";
+    }
+
+    try {
+      await githubApi(`/repos/${GITHUB_REPO_SLUG}/issues/${issueNumber}/labels`, {
+        method: "POST",
+        body: JSON.stringify({ labels: ["rejected"] })
+      });
+      await githubApi(`/repos/${GITHUB_REPO_SLUG}/issues/${issueNumber}/comments`, {
+        method: "POST",
+        body: JSON.stringify({
+          body: "Reviewed by ScholarIndia Admin: this submission was not approved for publication."
+        })
+      });
+      await githubApi(`/repos/${GITHUB_REPO_SLUG}/issues/${issueNumber}`, {
+        method: "PATCH",
+        body: JSON.stringify({ state: "closed" })
+      });
+
+      state.pendingSubmissions = state.pendingSubmissions.filter((s) => s.number !== Number(issueNumber));
+      state.pendingCount = state.pendingSubmissions.length;
+      renderNavCounts(getAllScholarships().length);
+      renderAdminLists();
+      showToast(`Submission #${issueNumber} rejected and closed`);
+    } catch (err) {
+      showAdminError(els.adminActionError, `Could not reject #${issueNumber}: ${err.message}`);
+      if (actionBtn) {
+        actionBtn.disabled = false;
+        actionBtn.textContent = "Reject";
+      }
+    }
+  }
+
+  async function removePublishedFromGithubDb(scholarshipId, actionBtn) {
+    if (!state.adminToken) return;
+    if (els.adminActionError) els.adminActionError.classList.add("hidden");
+    if (actionBtn) {
+      actionBtn.disabled = true;
+      actionBtn.textContent = "Removing...";
+    }
+
+    try {
+      const fileData = await githubApi(`/repos/${GITHUB_REPO_SLUG}/contents/data/scholarships-db.json`);
+      const currentList = JSON.parse(decodeBase64Utf8(fileData.content || "W10="));
+      const nextList = Array.isArray(currentList) ? currentList.filter((item) => item.id !== scholarshipId) : [];
+
+      await githubApi(`/repos/${GITHUB_REPO_SLUG}/contents/data/scholarships-db.json`, {
+        method: "PUT",
+        body: JSON.stringify({
+          message: `Admin remove scholarship ${scholarshipId} from GitHub DB`,
+          content: encodeBase64Utf8(JSON.stringify(nextList, null, 2) + "\n"),
+          sha: fileData.sha
+        })
+      });
+
+      state.githubDbScholarships = nextList;
+      render();
+      renderAdminLists();
+      showToast("Removed from GitHub DB — Pages will redeploy shortly");
+    } catch (err) {
+      showAdminError(els.adminActionError, `Could not remove from GitHub DB: ${err.message}`);
+      if (actionBtn) {
+        actionBtn.disabled = false;
+        actionBtn.textContent = "Remove from DB";
+      }
+    }
+  }
+
   // Filter Actions
   function resetFilters(keepViewMode = true) {
     const currentView = keepViewMode ? state.filters.viewMode : "all";
@@ -1234,38 +1678,15 @@
               body: JSON.stringify(record)
             });
             state.dbScholarships.unshift(res.scholarship || record);
+            els.submitForm.reset();
+            resetFilters(false);
+            closeSubmitModal();
+            showToast(`Saved "${record.title}" to MySQL database!`);
           } catch {
             showSubmitError("Failed to save scholarship into MySQL database.");
-            return;
           }
-        } else {
-          state.customScholarships.unshift(record);
-          saveArray(STORAGE_KEYS.CUSTOM_SCHOLARSHIPS, state.customScholarships);
+          return;
         }
-
-        els.submitForm.reset();
-        resetFilters(false);
-        closeSubmitModal();
-        showToast(`Published "${record.title}"!`);
-      });
-    }
-    if (els.submitCopyJsonBtn) {
-      els.submitCopyJsonBtn.addEventListener("click", async () => {
-        const record = buildSubmittedScholarship();
-        if (!record) return;
-        const json = JSON.stringify(record, null, 2);
-        try {
-          await navigator.clipboard.writeText(json);
-          showToast("Scholarship JSON copied to clipboard");
-        } catch {
-          showToast("Clipboard unavailable — please publish directly");
-        }
-      });
-    }
-    if (els.submitGithubBtn) {
-      els.submitGithubBtn.addEventListener("click", () => {
-        const record = buildSubmittedScholarship();
-        if (!record) return;
 
         const issueTitle = `[Scholarship]: ${record.title}`;
         const issueBody = [
@@ -1278,6 +1699,35 @@
           "<!-- SCHOLARINDIA_JSON_END -->"
         ].join("\n");
 
+        if (state.adminToken) {
+          if (els.submitGithubBtn) {
+            els.submitGithubBtn.disabled = true;
+            els.submitGithubBtn.textContent = "Submitting...";
+          }
+          try {
+            await githubApi(`/repos/${GITHUB_REPO_SLUG}/issues`, {
+              method: "POST",
+              body: JSON.stringify({
+                title: issueTitle,
+                body: issueBody,
+                labels: ["scholarship-submission"]
+              })
+            });
+            els.submitForm.reset();
+            closeSubmitModal();
+            await loadPendingCountBadge();
+            showToast(`Submitted "${record.title}" to Admin Review Queue!`);
+          } catch (err) {
+            showSubmitError(`Could not submit to GitHub DB: ${err.message}`);
+          } finally {
+            if (els.submitGithubBtn) {
+              els.submitGithubBtn.disabled = false;
+              els.submitGithubBtn.textContent = "Submit to Database";
+            }
+          }
+          return;
+        }
+
         const params = new URLSearchParams({
           title: issueTitle,
           labels: "scholarship-submission",
@@ -1285,8 +1735,54 @@
         });
         const issueUrl = `https://github.com/${GITHUB_REPO_SLUG}/issues/new?${params.toString()}`;
         window.open(issueUrl, "_blank", "noopener,noreferrer");
+        els.submitForm.reset();
         closeSubmitModal();
-        showToast("Opened GitHub Issue — click Create to save into GitHub DB!");
+        showToast("Opened GitHub submission — click Create to send for Admin review!");
+      });
+    }
+
+    // Admin Login & Review Panel Events
+    if (els.openAdminModalBtn) {
+      els.openAdminModalBtn.addEventListener("click", openAdminModal);
+    }
+    if (els.adminModalCloseBtn) {
+      els.adminModalCloseBtn.addEventListener("click", closeAdminModal);
+    }
+    if (els.adminCancelBtn) {
+      els.adminCancelBtn.addEventListener("click", closeAdminModal);
+    }
+    if (els.adminCloseFooterBtn) {
+      els.adminCloseFooterBtn.addEventListener("click", closeAdminModal);
+    }
+    if (els.adminModal) {
+      els.adminModal.addEventListener("click", (e) => {
+        if (e.target === els.adminModal) closeAdminModal();
+      });
+    }
+    if (els.adminLoginForm) {
+      els.adminLoginForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        loginAdmin(els.adminTokenInput ? els.adminTokenInput.value : "");
+      });
+    }
+    if (els.adminRefreshBtn) {
+      els.adminRefreshBtn.addEventListener("click", loadAdminQueues);
+    }
+    if (els.adminLogoutBtn) {
+      els.adminLogoutBtn.addEventListener("click", logoutAdmin);
+    }
+    if (els.adminDashboardView) {
+      els.adminDashboardView.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-admin-action]");
+        if (!btn) return;
+        const action = btn.dataset.adminAction;
+        if (action === "approve") {
+          approveSubmission(btn.dataset.issue, btn);
+        } else if (action === "reject") {
+          rejectSubmission(btn.dataset.issue, btn);
+        } else if (action === "remove-db") {
+          removePublishedFromGithubDb(btn.dataset.id, btn);
+        }
       });
     }
 
@@ -1297,7 +1793,9 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        if (els.submitModal && !els.submitModal.classList.contains("hidden")) {
+        if (els.adminModal && !els.adminModal.classList.contains("hidden")) {
+          closeAdminModal();
+        } else if (els.submitModal && !els.submitModal.classList.contains("hidden")) {
           closeSubmitModal();
         } else if (!els.modal.classList.contains("hidden")) {
           closeModal();
@@ -1324,4 +1822,5 @@
   render();
   initMysqlBackend();
   loadGitHubDatabases();
+  loadPendingCountBadge();
 })();
