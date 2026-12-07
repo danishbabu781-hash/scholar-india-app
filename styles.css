@@ -189,6 +189,16 @@ body {
   border-color: var(--ink);
   color: #fff;
 }
+.nav-tab--cta {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.nav-tab--cta:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: #fff;
+}
 
 .nav-count {
   display: inline-flex;
@@ -821,9 +831,28 @@ button.counter-card:hover {
   background: var(--emerald-soft);
   color: var(--emerald);
 }
+.badge-nonprofit {
+  background: #fdf2f8;
+  color: #be185d;
+}
+.badge-local {
+  background: #fff7ed;
+  color: #c2410c;
+}
+.badge-community {
+  background: var(--primary-soft);
+  border: 1px solid #bfdbfe;
+  color: var(--primary);
+}
 .badge-private {
   background: var(--saffron-soft);
   color: var(--saffron);
+}
+.card-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
 .bookmark-btn {
@@ -1313,6 +1342,150 @@ button.counter-card:hover {
   background: var(--surface-muted);
 }
 
+.modal-footer-left,
+.modal-footer-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Submit a Scholarship Modal Form */
+.modal-card--wide {
+  max-width: 780px;
+}
+
+.submit-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.form-section {
+  margin-bottom: 20px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.form-section:last-of-type {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.form-section h3 {
+  margin: 0 0 12px;
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.submit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.submit-field--full {
+  grid-column: 1 / -1;
+}
+
+.submit-field label,
+.check-group-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  margin-bottom: 5px;
+}
+
+.req {
+  color: var(--danger);
+}
+
+.submit-field input,
+.submit-field select,
+.submit-field textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+
+.submit-field input,
+.submit-field select {
+  height: 38px;
+}
+
+.submit-field textarea {
+  resize: vertical;
+  min-height: 62px;
+  line-height: 1.45;
+}
+
+.submit-field input:focus,
+.submit-field select:focus,
+.submit-field textarea:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  border-color: var(--primary);
+}
+
+.check-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.check-pill {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 0 !important;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-muted);
+  font-size: 0.78rem !important;
+  font-weight: 600 !important;
+  color: var(--ink-secondary) !important;
+  cursor: pointer;
+  user-select: none;
+  transition: all var(--transition);
+}
+.check-pill:hover {
+  border-color: var(--primary);
+  color: var(--primary) !important;
+}
+.check-pill input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  height: auto;
+  padding: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.check-pill:has(input:checked) {
+  background: var(--primary-soft);
+  border-color: #93c5fd;
+  color: var(--primary) !important;
+}
+
+.form-error-banner {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  border: 1px solid #fecaca;
+  color: var(--danger);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
 /* Footer */
 .site-footer {
   border-top: 1px solid var(--border);
@@ -1424,10 +1597,14 @@ button.counter-card:hover {
   }
   .header-nav {
     width: 100%;
+    flex-wrap: wrap;
   }
   .nav-tab {
     flex: 1;
     justify-content: center;
+  }
+  .submit-grid {
+    grid-template-columns: 1fr;
   }
   .eligibility-grid {
     grid-template-columns: 1fr;

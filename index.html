@@ -41,6 +41,13 @@
           <span>My Shortlist</span>
           <span class="nav-count nav-count--accent" id="nav-shortlist-count">0</span>
         </button>
+        <button type="button" id="open-submit-modal-btn" class="nav-tab nav-tab--cta">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          <span>Submit a Scholarship</span>
+        </button>
       </nav>
     </div>
   </header>
@@ -172,6 +179,8 @@
               <option value="State Portal">State Scholarship Portals</option>
               <option value="Private / CSR">Private &amp; CSR Foundations</option>
               <option value="Educational Institution">Educational Institutions</option>
+              <option value="Non-Profit / Trust">Non-Profit / Charitable Trust</option>
+              <option value="Local Business">Local Business / Community</option>
             </select>
           </div>
         </div>
@@ -345,6 +354,8 @@
             <option value="State Portal">State Scholarship Portals</option>
             <option value="Private / CSR">Private &amp; CSR Foundations</option>
             <option value="Educational Institution">Educational Institutions</option>
+            <option value="Non-Profit / Trust">Non-Profit / Charitable Trust</option>
+            <option value="Local Business">Local Business / Community</option>
           </select>
         </div>
       </form>
@@ -480,12 +491,15 @@
       </div>
 
       <div class="modal-footer">
-        <button type="button" id="modal-shortlist-btn" class="btn-outline">
-          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-          </svg>
-          <span id="modal-shortlist-label">Save to Shortlist</span>
-        </button>
+        <div class="modal-footer-left">
+          <button type="button" id="modal-shortlist-btn" class="btn-outline">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+            </svg>
+            <span id="modal-shortlist-label">Save to Shortlist</span>
+          </button>
+          <button type="button" id="modal-delete-btn" class="btn-danger-ghost hidden">Remove Listing</button>
+        </div>
         <a id="modal-portal-link" class="btn-primary" href="#" target="_blank" rel="noopener noreferrer">
           <span>Visit Official Portal</span>
           <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -495,6 +509,185 @@
           </svg>
         </a>
       </div>
+    </div>
+  </div>
+
+  <!-- Submit a Scholarship Modal -->
+  <div id="submit-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="submit-modal-title">
+    <div class="modal-card modal-card--wide">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-badges">
+            <span class="provider-badge badge-community">Partner &amp; Community Portal</span>
+          </div>
+          <h2 id="submit-modal-title">Submit a Scholarship</h2>
+          <p class="modal-provider">Universities, non-profits, trusts, and local businesses can list awards directly in ScholarIndia.</p>
+        </div>
+        <button type="button" id="submit-modal-close-btn" class="icon-btn" aria-label="Close submission modal">&times;</button>
+      </div>
+
+      <form id="submit-scholarship-form" class="submit-form">
+        <div class="modal-body">
+          <div id="submit-form-error" class="form-error-banner hidden" role="alert"></div>
+
+          <div class="form-section">
+            <h3>1. Organization &amp; Award Overview</h3>
+            <div class="submit-grid">
+              <div class="submit-field submit-field--full">
+                <label for="sub-title">Scholarship Name <span class="req">*</span></label>
+                <input type="text" id="sub-title" required maxlength="140" placeholder="e.g., Horizon Local Business STEM Excellence Award" />
+              </div>
+
+              <div class="submit-field">
+                <label for="sub-provider">Organization / Institution Name <span class="req">*</span></label>
+                <input type="text" id="sub-provider" required maxlength="120" placeholder="e.g., Horizon Foundation / Pune Tech University" />
+              </div>
+
+              <div class="submit-field">
+                <label for="sub-provider-type">Organization Type <span class="req">*</span></label>
+                <select id="sub-provider-type" required>
+                  <option value="Educational Institution">Educational Institution / University</option>
+                  <option value="Non-Profit / Trust">Non-Profit / Charitable Trust</option>
+                  <option value="Local Business">Local Business / Community Sponsor</option>
+                  <option value="Private / CSR">Private / Corporate CSR</option>
+                  <option value="State Portal">State Government Scheme</option>
+                  <option value="Central Govt">Central Government Scheme</option>
+                </select>
+              </div>
+
+              <div class="submit-field">
+                <label for="sub-award-display">Award / Financial Assistance <span class="req">*</span></label>
+                <input type="text" id="sub-award-display" required maxlength="60" placeholder="e.g., ₹25,000 / year or 50% Tuition Waiver" />
+              </div>
+
+              <div class="submit-field">
+                <label for="sub-award-numeric">Approx. Annual Value (&#8377;) <span class="req">*</span></label>
+                <input type="number" id="sub-award-numeric" required min="500" step="500" value="25000" placeholder="25000" />
+              </div>
+
+              <div class="submit-field">
+                <label for="sub-window">Application Window / Deadline <span class="req">*</span></label>
+                <input type="text" id="sub-window" required maxlength="60" placeholder="e.g., Oct – Dec 2026 or Open Year-Round" />
+              </div>
+
+              <div class="submit-field">
+                <label for="sub-portal-url">Official Application URL <span class="req">*</span></label>
+                <input type="url" id="sub-portal-url" required placeholder="https://example.org/scholarship-apply" />
+              </div>
+
+              <div class="submit-field submit-field--full">
+                <label for="sub-summary">Short Summary <span class="req">*</span></label>
+                <textarea id="sub-summary" rows="2" required maxlength="320" placeholder="Briefly describe who this award supports and what it covers."></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <h3>2. Eligibility Criteria</h3>
+            <div class="submit-grid">
+              <div class="submit-field submit-field--full">
+                <span class="check-group-label">Eligible Qualification Levels <span class="req">*</span></span>
+                <div class="check-pills" id="sub-levels-group">
+                  <label class="check-pill"><input type="checkbox" name="sub-levels" value="Diploma" /><span>Diploma</span></label>
+                  <label class="check-pill"><input type="checkbox" name="sub-levels" value="UG" checked /><span>Undergraduate (UG)</span></label>
+                  <label class="check-pill"><input type="checkbox" name="sub-levels" value="PG" /><span>Postgraduate (PG)</span></label>
+                  <label class="check-pill"><input type="checkbox" name="sub-levels" value="PhD" /><span>PhD / Research</span></label>
+                </div>
+              </div>
+
+              <div class="submit-field submit-field--full">
+                <span class="check-group-label">Eligible Course Streams <span class="req">*</span></span>
+                <div class="check-pills" id="sub-streams-group">
+                  <label class="check-pill"><input type="checkbox" name="sub-streams" value="General / Any Stream" checked /><span>General / Any Stream</span></label>
+                  <label class="check-pill"><input type="checkbox" name="sub-streams" value="Engineering & Tech" /><span>Engineering &amp; Tech</span></label>
+                  <label class="check-pill"><input type="checkbox" name="sub-streams" value="Medical & Allied" /><span>Medical &amp; Allied</span></label>
+                  <label class="check-pill"><input type="checkbox" name="sub-streams" value="Science" /><span>Science</span></label>
+                  <label class="check-pill"><input type="checkbox" name="sub-streams" value="Arts / Commerce / Humanities" /><span>Arts / Commerce / Humanities</span></label>
+                  <label class="check-pill"><input type="checkbox" name="sub-streams" value="Management / Law" /><span>Management / Law</span></label>
+                </div>
+              </div>
+
+              <div class="submit-field submit-field--full">
+                <span class="check-group-label">Eligible Social Categories <span class="req">*</span></span>
+                <div class="check-pills" id="sub-categories-group">
+                  <label class="check-pill"><input type="checkbox" name="sub-categories" value="General" checked /><span>General</span></label>
+                  <label class="check-pill"><input type="checkbox" name="sub-categories" value="OBC" checked /><span>OBC</span></label>
+                  <label class="check-pill"><input type="checkbox" name="sub-categories" value="SC" checked /><span>SC</span></label>
+                  <label class="check-pill"><input type="checkbox" name="sub-categories" value="ST" checked /><span>ST</span></label>
+                  <label class="check-pill"><input type="checkbox" name="sub-categories" value="EWS" checked /><span>EWS</span></label>
+                  <label class="check-pill"><input type="checkbox" name="sub-categories" value="Minority" /><span>Minority</span></label>
+                  <label class="check-pill"><input type="checkbox" name="sub-categories" value="PwD" /><span>PwD</span></label>
+                </div>
+              </div>
+
+              <div class="submit-field">
+                <label for="sub-gender">Gender Eligibility</label>
+                <select id="sub-gender">
+                  <option value="All">Open to All Genders</option>
+                  <option value="Female">Female Only</option>
+                  <option value="Male">Male Only</option>
+                  <option value="Transgender / Other">Transgender / Other</option>
+                </select>
+              </div>
+
+              <div class="submit-field">
+                <label for="sub-income">Family Income Ceiling (&#8377;/yr)</label>
+                <select id="sub-income">
+                  <option value="">No Income Cap</option>
+                  <option value="100000">Up to &#8377;1,00,000</option>
+                  <option value="250000">Up to &#8377;2,50,000</option>
+                  <option value="450000">Up to &#8377;4,50,000</option>
+                  <option value="600000">Up to &#8377;6,00,000</option>
+                  <option value="800000">Up to &#8377;8,00,000</option>
+                  <option value="1500000">Up to &#8377;15,00,000</option>
+                </select>
+              </div>
+
+              <div class="submit-field">
+                <label for="sub-marks">Minimum Exam Marks (%)</label>
+                <input type="number" id="sub-marks" min="0" max="100" step="1" value="0" placeholder="0 for no cutoff" />
+              </div>
+
+              <div class="submit-field">
+                <label for="sub-state">Eligible State / Domicile</label>
+                <select id="sub-state"></select>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <h3>3. Benefits, Documents &amp; Application Steps</h3>
+            <div class="submit-grid">
+              <div class="submit-field submit-field--full">
+                <label for="sub-benefits">Benefits &amp; Selection Details</label>
+                <textarea id="sub-benefits" rows="2" placeholder="Optional: e.g., Covers tuition + books, renewable each year based on 7.0 CGPA."></textarea>
+              </div>
+
+              <div class="submit-field">
+                <label for="sub-documents">Required Documents (one per line)</label>
+                <textarea id="sub-documents" rows="4" placeholder="College ID / Bonafide Certificate&#10;Previous Year Marksheet&#10;Family Income Proof&#10;Bank Passbook Copy"></textarea>
+              </div>
+
+              <div class="submit-field">
+                <label for="sub-steps">Application Procedure (one step per line)</label>
+                <textarea id="sub-steps" rows="4" placeholder="Open the official application portal&#10;Fill in student and academic details&#10;Upload marksheet and income proof&#10;Submit before the deadline"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <p class="modal-disclaimer">
+            Submitted listings are published immediately to your browser catalog (saved in <code>localStorage</code>) and can also be copied as JSON for permanent site integration.
+          </p>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="submit-copy-json-btn" class="btn-outline">Copy JSON</button>
+          <div class="modal-footer-right">
+            <button type="button" id="submit-cancel-btn" class="btn-outline">Cancel</button>
+            <button type="submit" id="submit-publish-btn" class="btn-primary">Publish Scholarship</button>
+          </div>
+        </div>
+      </form>
     </div>
   </div>
 
