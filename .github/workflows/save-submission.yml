@@ -1,0 +1,132 @@
+name: Save Scholarship Submission to GitHub DB
+
+on:
+  issues:
+    types: [opened, edited, labeled]
+
+permissions:
+  contents: write
+  issues: write
+  pages: write
+  id-token: write
+
+jobs:
+  save-to-db:
+    if: >-
+      contains(github.event.issue.labels.*.name, 'scholarship-submission') ||
+      contains(github.event.issue.labels.*.name, 'approved')
+    runs-on: ubuntu-latest
+    outputs:
+      updated: ${{ steps.commit.outputs.updated }}
+    steps:
+      - name: Check approval authorization
+        id: auth
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const isOwner = issue.user.login === context.repo.owner;
+            const hasApproved = issue.labels.some((l) => l.name.toLowerCase() === "approved");
+            if (!isOwner && !hasApproved) {
+              core.setOutput("authorized", "false");
+              if (context.payload.action === "opened") {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  body: "Thank you for submitting a scholarship to **ScholarIndia**! Awaiting maintainer **`approved`** label to publish to `data/scholarships-db.json`."
+                });
+              }
+              return;
+            }
+            core.setOutput("authorized", "true");
+
+      - name: Checkout repository
+        if: steps.auth.outputs.authorized == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        if: steps.auth.outputs.authorized == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Ingest scholarship JSON into data/scholarships-db.json
+        if: steps.auth.outputs.authorized == 'true'
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: node scripts/ingest-issue.mjs
+
+      - name: Commit updated database to main
+        id: commit
+        if: steps.auth.outputs.authorized == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/scholarships-db.json
+          if git diff --cached --quiet; then
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "Add scholarship from issue #${{ github.event.issue.number }}"
+            git push
+            echo "updated=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Comment and close issue
+        if: steps.commit.outputs.updated == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: "Published to `data/scholarships-db.json` and deploying to GitHub Pages now!"
+            });
+            await github.rest.issues.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              state: "closed"
+            });
+
+  deploy-pages:
+    needs: save-to-db
+    if: needs.save-to-db.outputs.updated == 'true'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout updated repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Sync data.gov.in datasets using hidden repository secrets
+        env:
+          OGD_API_KEY: ${{ secrets.OGD_API_KEY }}
+          OGD_RESOURCE_IDS: ${{ secrets.OGD_RESOURCE_IDS }}
+        run: node scripts/sync-ogd.mjs
+
+      - name: Prepare static site bundle
+        run: |
+          mkdir -p _site
+          cp index.html styles.css .nojekyll README.md _site/
+          cp -r data js _site/
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+
+      - name: Upload static site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
