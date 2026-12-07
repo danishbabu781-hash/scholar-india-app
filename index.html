@@ -717,18 +717,20 @@
       <form id="admin-login-form" class="submit-form">
         <div class="modal-body">
           <div class="admin-info-box">
-            <strong>Secure GitHub Admin Login:</strong> Enter your GitHub Personal Access Token (with <em>Issues</em> and <em>Contents</em> read/write access on <code>danishbabu781-hash/scholar-india-app</code>). Your token is verified directly with GitHub and kept only in your browser session.
-            <div class="admin-token-links">
-              <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener noreferrer">Create / Copy GitHub Fine-Grained Token &rarr;</a>
-            </div>
+            <strong>Admin Sign In:</strong> Log in with your <strong>Admin ID</strong> and <strong>Password</strong> stored in the database (default super admin: <code>dan</code>).
           </div>
 
           <div id="admin-login-error" class="form-error-banner hidden" role="alert"></div>
 
           <div class="submit-grid">
-            <div class="submit-field submit-field--full">
-              <label for="admin-token-input">GitHub Admin Access Token <span class="req">*</span></label>
-              <input type="password" id="admin-token-input" required autocomplete="off" placeholder="github_pat_... or ghp_..." />
+            <div class="submit-field">
+              <label for="admin-id-input">Admin ID <span class="req">*</span></label>
+              <input type="text" id="admin-id-input" required autocomplete="username" placeholder="e.g., dan" />
+            </div>
+
+            <div class="submit-field">
+              <label for="admin-password-input">Password <span class="req">*</span></label>
+              <input type="password" id="admin-password-input" required autocomplete="current-password" placeholder="Enter admin password" />
             </div>
           </div>
         </div>
@@ -748,11 +750,26 @@
           <div class="admin-topbar">
             <div class="admin-user-pill">
               <span>Signed in as</span>
-              <strong id="admin-username">@admin</strong>
+              <strong id="admin-username">dan</strong>
+              <span id="admin-role-badge" class="provider-badge badge-central">superadmin</span>
             </div>
             <div class="admin-topbar-actions">
               <button type="button" id="admin-refresh-btn" class="btn-outline">Refresh Queue</button>
               <button type="button" id="admin-logout-btn" class="btn-danger-ghost">Sign Out</button>
+            </div>
+          </div>
+
+          <div id="admin-gh-token-bar" class="admin-info-box hidden">
+            <div class="admin-gh-row">
+              <div>
+                <strong>GitHub Write Sync (for GitHub Pages mode):</strong>
+                Connect a <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener noreferrer">GitHub Token</a> (Issues &amp; Contents R/W on <code>scholar-india-app</code>) to save approvals and admin changes directly to GitHub.
+              </div>
+              <span id="admin-gh-status" class="filter-value-pill">Not connected</span>
+            </div>
+            <div class="admin-gh-controls">
+              <input type="password" id="admin-gh-token-input" autocomplete="off" placeholder="github_pat_... (kept in browser session)" />
+              <button type="button" id="admin-gh-connect-btn" class="btn-outline">Connect Token</button>
             </div>
           </div>
 
@@ -768,15 +785,36 @@
 
           <section class="modal-section" aria-labelledby="admin-published-heading">
             <div class="docs-header">
-              <h3 id="admin-published-heading">Published in GitHub Database</h3>
+              <h3 id="admin-published-heading">Published Community Scholarships</h3>
               <span id="admin-published-count" class="filter-value-pill">0 live</span>
             </div>
             <div id="admin-published-list" class="admin-list"></div>
           </section>
+
+          <section id="admin-manage-section" class="modal-section hidden" aria-labelledby="admin-users-heading">
+            <div class="docs-header">
+              <h3 id="admin-users-heading">Manage Admin Accounts (Database)</h3>
+              <span id="admin-users-count" class="filter-value-pill">1 admin</span>
+            </div>
+
+            <form id="add-admin-form" class="admin-add-form">
+              <div class="submit-field">
+                <label for="new-admin-id">New Admin ID <span class="req">*</span></label>
+                <input type="text" id="new-admin-id" required pattern="[a-zA-Z0-9_.-]{2,40}" placeholder="e.g., priya" />
+              </div>
+              <div class="submit-field">
+                <label for="new-admin-password">Password <span class="req">*</span></label>
+                <input type="password" id="new-admin-password" required minlength="4" placeholder="Set password" />
+              </div>
+              <button type="submit" id="add-admin-btn" class="btn-primary">Add Admin</button>
+            </form>
+
+            <div id="admin-users-list" class="admin-list"></div>
+          </section>
         </div>
 
         <div class="modal-footer">
-          <span class="docs-badge">Approved scholarships auto-deploy to GitHub Pages</span>
+          <span class="docs-badge" id="admin-footer-note">Changes sync to the database</span>
           <div class="modal-footer-right">
             <button type="button" id="admin-close-footer-btn" class="btn-primary">Done</button>
           </div>
