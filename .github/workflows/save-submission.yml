@@ -2,7 +2,7 @@ name: Save Scholarship Submission to GitHub DB
 
 on:
   issues:
-    types: [opened, edited, labeled]
+    types: [opened, labeled]
 
 permissions:
   contents: write
@@ -19,27 +19,42 @@ jobs:
     outputs:
       updated: ${{ steps.commit.outputs.updated }}
     steps:
-      - name: Check approval authorization
+      - name: Check Admin approval status
         id: auth
         uses: actions/github-script@v7
         with:
           script: |
             const issue = context.payload.issue;
-            const isOwner = issue.user.login === context.repo.owner;
+            const action = context.payload.action;
+            const labelName = (context.payload.label?.name || "").toLowerCase();
             const hasApproved = issue.labels.some((l) => l.name.toLowerCase() === "approved");
-            if (!isOwner && !hasApproved) {
+
+            if (action === "opened" && !hasApproved) {
               core.setOutput("authorized", "false");
-              if (context.payload.action === "opened") {
-                await github.rest.issues.createComment({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: issue.number,
-                  body: "Thank you for submitting a scholarship to **ScholarIndia**! Awaiting maintainer **`approved`** label to publish to `data/scholarships-db.json`."
-                });
-              }
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: "Thank you for submitting a scholarship to **ScholarIndia**! It is now in the **Admin Review Queue** and will be published to `data/scholarships-db.json` once approved by an Admin."
+              });
               return;
             }
-            core.setOutput("authorized", "true");
+
+            if (action === "labeled" && labelName === "approved") {
+              const actor = context.payload.sender?.login || "";
+              const perm = await github.rest.repos.getCollaboratorPermissionLevel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                username: actor
+              });
+              const level = perm.data.permission;
+              if (actor === context.repo.owner || level === "admin" || level === "write") {
+                core.setOutput("authorized", "true");
+                return;
+              }
+            }
+
+            core.setOutput("authorized", "false");
 
       - name: Checkout repository
         if: steps.auth.outputs.authorized == 'true'
@@ -68,12 +83,12 @@ jobs:
           if git diff --cached --quiet; then
             echo "updated=false" >> "$GITHUB_OUTPUT"
           else
-            git commit -m "Add scholarship from issue #${{ github.event.issue.number }}"
+            git commit -m "Approve and publish scholarship from issue #${{ github.event.issue.number }}"
             git push
             echo "updated=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Comment and close issue
+      - name: Comment and close approved issue
         if: steps.commit.outputs.updated == 'true'
         uses: actions/github-script@v7
         with:
@@ -82,7 +97,7 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.issue.number,
-              body: "Published to `data/scholarships-db.json` and deploying to GitHub Pages now!"
+              body: "Approved by Admin, saved to `data/scholarships-db.json`, and deploying to GitHub Pages now!"
             });
             await github.rest.issues.update({
               owner: context.repo.owner,
