@@ -4,7 +4,9 @@
   const STORAGE_KEYS = {
     SHORTLIST: "scholarindia_shortlist_v1",
     DOC_CHECKS: "scholarindia_doc_checks_v1",
-    CUSTOM_SCHOLARSHIPS: "scholarindia_custom_scholarships_v1"
+    CUSTOM_SCHOLARSHIPS: "scholarindia_custom_scholarships_v1",
+    OGD_SCHOLARSHIPS: "scholarindia_ogd_records_v1",
+    OGD_CONFIG: "scholarindia_ogd_config_v1"
   };
 
   const BASE_SCHOLARSHIPS = Array.isArray(window.SCHOLARSHIPS_DATA) ? window.SCHOLARSHIPS_DATA : [];
@@ -27,6 +29,8 @@
   const state = {
     filters: { ...DEFAULT_FILTERS },
     customScholarships: loadJsonArray(STORAGE_KEYS.CUSTOM_SCHOLARSHIPS),
+    ogdScholarships: loadJsonArray(STORAGE_KEYS.OGD_SCHOLARSHIPS),
+    ogdPreviewPayload: null,
     shortlist: loadJsonSet(STORAGE_KEYS.SHORTLIST),
     docChecks: loadJsonObject(STORAGE_KEYS.DOC_CHECKS),
     openModalId: null,
@@ -34,16 +38,18 @@
   };
 
   function getAllScholarships() {
-    return [...state.customScholarships, ...BASE_SCHOLARSHIPS];
+    return [...state.customScholarships, ...state.ogdScholarships, ...BASE_SCHOLARSHIPS];
   }
 
   // DOM References
   const els = {
     navAllBtn: document.getElementById("nav-all-btn"),
     navShortlistBtn: document.getElementById("nav-shortlist-btn"),
+    openApiModalBtn: document.getElementById("open-api-modal-btn"),
     openSubmitModalBtn: document.getElementById("open-submit-modal-btn"),
     navAllCount: document.getElementById("nav-all-count"),
     navShortlistCount: document.getElementById("nav-shortlist-count"),
+    navOgdCount: document.getElementById("nav-ogd-count"),
 
     keywordSearch: document.getElementById("keyword-search"),
     clearSearchBtn: document.getElementById("clear-search-btn"),
@@ -117,6 +123,27 @@
     submitCopyJsonBtn: document.getElementById("submit-copy-json-btn"),
     submitCancelBtn: document.getElementById("submit-cancel-btn"),
     subStateSelect: document.getElementById("sub-state"),
+
+    apiModal: document.getElementById("api-modal"),
+    apiModalCloseBtn: document.getElementById("api-modal-close-btn"),
+    ogdApiForm: document.getElementById("ogd-api-form"),
+    ogdApiKey: document.getElementById("ogd-api-key"),
+    ogdResourceId: document.getElementById("ogd-resource-id"),
+    ogdLimit: document.getElementById("ogd-limit"),
+    ogdKeyword: document.getElementById("ogd-keyword"),
+    ogdRememberKey: document.getElementById("ogd-remember-key"),
+    ogdErrorBanner: document.getElementById("ogd-error-banner"),
+    ogdPreviewWrap: document.getElementById("ogd-preview-wrap"),
+    ogdDatasetTitle: document.getElementById("ogd-dataset-title"),
+    ogdDatasetStats: document.getElementById("ogd-dataset-stats"),
+    ogdTableScroll: document.getElementById("ogd-table-scroll"),
+    ogdImportBtn: document.getElementById("ogd-import-btn"),
+    ogdClearBtn: document.getElementById("ogd-clear-btn"),
+    ogdFetchBtn: document.getElementById("ogd-fetch-btn"),
+    ogdCloseFooterBtn: document.getElementById("ogd-close-footer-btn"),
+    ogdDirectUrlWrap: document.getElementById("ogd-direct-url-wrap"),
+    ogdManualJson: document.getElementById("ogd-manual-json"),
+    ogdParseJsonBtn: document.getElementById("ogd-parse-json-btn"),
 
     toast: document.getElementById("toast")
   };
@@ -416,6 +443,13 @@
   function renderNavCounts(totalCount) {
     els.navAllCount.textContent = String(totalCount);
     els.navShortlistCount.textContent = String(state.shortlist.size);
+    if (els.navOgdCount) {
+      els.navOgdCount.textContent = String(state.ogdScholarships.length);
+      els.navOgdCount.classList.toggle("hidden", state.ogdScholarships.length === 0);
+    }
+    if (els.ogdClearBtn) {
+      els.ogdClearBtn.classList.toggle("hidden", state.ogdScholarships.length === 0);
+    }
   }
 
   function renderActiveFilterChips() {
@@ -494,6 +528,7 @@
               <div class="card-badges-row">
                 <span class="provider-badge ${badgeClass}">${escapeHtml(item.providerType)}</span>
                 ${item.isCommunitySubmitted ? '<span class="provider-badge badge-community">Partner Listing</span>' : ""}
+                ${item.isOgdApi ? '<span class="provider-badge badge-ogd">data.gov.in API</span>' : ""}
               </div>
               <button
                 type="button"
@@ -555,6 +590,7 @@
       <span class="provider-badge ${badgeClass}">${escapeHtml(item.providerType)}</span>
       <span class="criteria-pill">${escapeHtml(item.portalName)}</span>
       ${item.isCommunitySubmitted ? '<span class="provider-badge badge-community">Partner Listing</span>' : ""}
+      ${item.isOgdApi ? '<span class="provider-badge badge-ogd">data.gov.in API</span>' : ""}
     `;
 
     els.modalTitle.textContent = item.title;
@@ -616,7 +652,7 @@
     renderModalChecklist(item);
     updateModalShortlistButton(item.id);
     if (els.modalDeleteBtn) {
-      els.modalDeleteBtn.classList.toggle("hidden", !item.isCommunitySubmitted);
+      els.modalDeleteBtn.classList.toggle("hidden", !item.isCommunitySubmitted && !item.isOgdApi);
     }
 
     els.modalPortalLink.href = item.portalUrl;
@@ -824,11 +860,19 @@
   }
 
   function deleteCustomScholarship(id) {
-    const target = state.customScholarships.find((s) => s.id === id);
+    const customTarget = state.customScholarships.find((s) => s.id === id);
+    const ogdTarget = state.ogdScholarships.find((s) => s.id === id);
+    const target = customTarget || ogdTarget;
     if (!target) return;
 
-    state.customScholarships = state.customScholarships.filter((s) => s.id !== id);
-    saveArray(STORAGE_KEYS.CUSTOM_SCHOLARSHIPS, state.customScholarships);
+    if (customTarget) {
+      state.customScholarships = state.customScholarships.filter((s) => s.id !== id);
+      saveArray(STORAGE_KEYS.CUSTOM_SCHOLARSHIPS, state.customScholarships);
+    }
+    if (ogdTarget) {
+      state.ogdScholarships = state.ogdScholarships.filter((s) => s.id !== id);
+      saveArray(STORAGE_KEYS.OGD_SCHOLARSHIPS, state.ogdScholarships);
+    }
 
     if (state.shortlist.has(id)) {
       state.shortlist.delete(id);
@@ -838,6 +882,281 @@
     closeModal();
     render();
     showToast(`Removed "${target.title}"`);
+  }
+
+  // Open Government Data (data.gov.in) API Modal
+  function openApiModal() {
+    if (!els.apiModal) return;
+    state.lastFocusedElement = document.activeElement;
+    if (els.ogdErrorBanner) {
+      els.ogdErrorBanner.classList.add("hidden");
+      els.ogdErrorBanner.innerHTML = "";
+    }
+    const savedConfig = loadJsonObject(STORAGE_KEYS.OGD_CONFIG);
+    if (savedConfig.apiKey && els.ogdApiKey && !els.ogdApiKey.value) {
+      els.ogdApiKey.value = savedConfig.apiKey;
+    }
+    if (savedConfig.resourceId && els.ogdResourceId && !els.ogdResourceId.value) {
+      els.ogdResourceId.value = savedConfig.resourceId;
+    }
+    if (savedConfig.apiKey && els.ogdRememberKey) {
+      els.ogdRememberKey.checked = true;
+    }
+    els.apiModal.classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+    if (els.ogdApiKey) els.ogdApiKey.focus();
+  }
+
+  function closeApiModal() {
+    if (!els.apiModal || els.apiModal.classList.contains("hidden")) return;
+    els.apiModal.classList.add("hidden");
+    if (els.modal.classList.contains("hidden") && (!els.submitModal || els.submitModal.classList.contains("hidden"))) {
+      document.body.style.overflow = "";
+    }
+    if (state.lastFocusedElement && typeof state.lastFocusedElement.focus === "function") {
+      state.lastFocusedElement.focus();
+    }
+  }
+
+  function extractOgdResourceId(rawValue) {
+    const trimmed = String(rawValue || "").trim();
+    const match = trimmed.match(/\/resource\/([^/?#]+)/i);
+    return match ? match[1] : trimmed;
+  }
+
+  function showOgdError(htmlMessage) {
+    if (!els.ogdErrorBanner) return;
+    els.ogdErrorBanner.innerHTML = htmlMessage;
+    els.ogdErrorBanner.classList.remove("hidden");
+  }
+
+  function filterOgdRecords(records, keyword) {
+    const q = String(keyword || "").trim().toLowerCase();
+    if (!q) return records;
+    return records.filter((row) =>
+      Object.values(row || {}).some((val) => String(val ?? "").toLowerCase().includes(q))
+    );
+  }
+
+  function renderOgdPreview(payload, keyword) {
+    if (!payload || !Array.isArray(payload.records)) {
+      showOgdError("The response did not include a valid <code>records</code> array.");
+      return;
+    }
+
+    const filteredRecords = filterOgdRecords(payload.records, keyword);
+    state.ogdPreviewPayload = {
+      title: payload.title || "data.gov.in Dataset",
+      desc: payload.desc || "",
+      updatedDate: payload.updated_date || "",
+      total: payload.total ?? payload.records.length,
+      resourceId: payload.index_name || extractOgdResourceId(els.ogdResourceId ? els.ogdResourceId.value : ""),
+      fields: Array.isArray(payload.fields) ? payload.fields : [],
+      records: filteredRecords
+    };
+
+    if (els.ogdDatasetTitle) {
+      els.ogdDatasetTitle.textContent = state.ogdPreviewPayload.title;
+    }
+    if (els.ogdDatasetStats) {
+      const updated = state.ogdPreviewPayload.updatedDate ? ` • Updated ${state.ogdPreviewPayload.updatedDate}` : "";
+      els.ogdDatasetStats.textContent = `Showing ${filteredRecords.length} fetched record(s) (Total on data.gov.in: ${state.ogdPreviewPayload.total})${updated}`;
+    }
+
+    if (els.ogdTableScroll) {
+      if (filteredRecords.length === 0) {
+        els.ogdTableScroll.innerHTML = '<p class="field-help" style="padding:12px;">No records matched your keyword filter.</p>';
+      } else {
+        const columns = Object.keys(filteredRecords[0]).slice(0, 6);
+        els.ogdTableScroll.innerHTML = `
+          <table class="ogd-table">
+            <thead>
+              <tr>${columns.map((col) => `<th>${escapeHtml(col)}</th>`).join("")}</tr>
+            </thead>
+            <tbody>
+              ${filteredRecords
+                .slice(0, 25)
+                .map(
+                  (row) =>
+                    `<tr>${columns.map((col) => `<td>${escapeHtml(row[col] ?? "—")}</td>`).join("")}</tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        `;
+      }
+    }
+
+    if (els.ogdImportBtn) {
+      els.ogdImportBtn.disabled = filteredRecords.length === 0;
+    }
+    if (els.ogdPreviewWrap) {
+      els.ogdPreviewWrap.classList.remove("hidden");
+    }
+  }
+
+  function pickRecordField(record, candidates) {
+    const entries = Object.entries(record || {});
+    for (const candidate of candidates) {
+      const found = entries.find(([k]) => k.toLowerCase() === candidate.toLowerCase());
+      if (found && found[1] !== null && found[1] !== undefined && String(found[1]).trim() !== "") {
+        return String(found[1]).trim();
+      }
+    }
+    for (const candidate of candidates) {
+      const found = entries.find(([k]) => k.toLowerCase().includes(candidate.toLowerCase()));
+      if (found && found[1] !== null && found[1] !== undefined && String(found[1]).trim() !== "") {
+        return String(found[1]).trim();
+      }
+    }
+    return "";
+  }
+
+  function mapOgdRecordToScholarship(record, meta, idx) {
+    const schemeTitle =
+      pickRecordField(record, ["scheme_name", "scholarship_name", "scheme", "name", "title", "program"]) ||
+      `${meta.title} — Entry #${idx + 1}`;
+    const stateName = pickRecordField(record, ["state_ut", "state_name", "state", "ut"]);
+    const ministry = pickRecordField(record, ["ministry", "department", "nodal_agency", "provider", "agency"]);
+    const amountRaw = pickRecordField(record, ["amount", "scholarship_amount", "award", "benefit", "assistance"]);
+    const summaryRaw = pickRecordField(record, ["description", "desc", "details", "objective", "remarks"]);
+    const urlRaw = pickRecordField(record, ["url", "portal_url", "website", "link"]);
+
+    const numericDigits = Number(String(amountRaw || "").replace(/[^0-9]/g, ""));
+    const kvPairs = Object.entries(record || {})
+      .filter(([, val]) => val !== null && val !== undefined && String(val).trim() !== "")
+      .map(([k, val]) => `${k}: ${val}`);
+
+    const providerLabel = ministry || (stateName ? `Govt. of ${stateName}` : "Open Government Data (data.gov.in)");
+    const providerType = stateName ? "State Portal" : "Central Govt";
+    const portalUrl = /^https?:\/\//i.test(urlRaw)
+      ? urlRaw
+      : `https://data.gov.in/search?title=${encodeURIComponent(schemeTitle)}`;
+
+    return {
+      id: `ogd-${meta.resourceId || "dataset"}-${idx}-${Date.now()}`,
+      title: schemeTitle,
+      provider: providerLabel,
+      providerType,
+      portalName: "data.gov.in OGD API",
+      portalUrl,
+      states: stateName ? [stateName] : ["All India"],
+      levels: ["Diploma", "UG", "PG", "PhD"],
+      streams: ["General / Any Stream", "Engineering & Tech", "Medical & Allied", "Science", "Arts / Commerce / Humanities", "Management / Law"],
+      categories: ["General", "OBC", "SC", "ST", "EWS", "Minority", "PwD"],
+      gender: "All",
+      maxIncome: null,
+      minMarks: 0,
+      awardDisplay: amountRaw || "See Official Record Details",
+      awardAmountNumeric: Number.isFinite(numericDigits) && numericDigits > 0 ? numericDigits : 25000,
+      window: meta.updatedDate ? `Dataset Updated ${meta.updatedDate.slice(0, 10)}` : "Live data.gov.in Record",
+      summary: summaryRaw || kvPairs.slice(0, 3).join(" • ") || meta.title,
+      benefitsDetail: kvPairs.join(" | ") || meta.desc || "Fetched live from Open Government Data Platform India (data.gov.in).",
+      eligibilityNotes: `Imported from data.gov.in resource (${meta.resourceId || "OGD"}). Verify scheme-specific eligibility on the official ministry/state portal.`,
+      documents: [
+        "Aadhaar Card & Bank Passbook",
+        "Bonafide Student Certificate",
+        "Previous Academic Marksheet",
+        "Category / Income Certificate (if applicable)"
+      ],
+      applicationSteps: [
+        `Review the fetched data.gov.in record attributes above (Resource: ${meta.resourceId || "OGD"}).`,
+        "Visit the official dataset or National Scholarship Portal link below to verify active dates.",
+        "Prepare your Aadhaar, bonafide, and category/income documents before applying."
+      ],
+      tags: ["data.gov.in", "ogd", "api", stateName || "india", ...kvPairs.slice(0, 3)].map((t) => String(t).toLowerCase()),
+      isOgdApi: true
+    };
+  }
+
+  async function fetchOgdDataset() {
+    if (!els.ogdApiKey || !els.ogdResourceId) return;
+    const apiKey = els.ogdApiKey.value.trim();
+    const resourceId = extractOgdResourceId(els.ogdResourceId.value);
+    const limit = els.ogdLimit ? els.ogdLimit.value : "25";
+    const keyword = els.ogdKeyword ? els.ogdKeyword.value : "";
+
+    if (!apiKey || !resourceId) {
+      showOgdError("Please enter both your free <strong>data.gov.in API key</strong> and a <strong>Resource ID</strong>.");
+      return;
+    }
+
+    if (els.ogdRememberKey && els.ogdRememberKey.checked) {
+      saveObject(STORAGE_KEYS.OGD_CONFIG, { apiKey, resourceId });
+    } else {
+      try {
+        localStorage.removeItem(STORAGE_KEYS.OGD_CONFIG);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    if (els.ogdErrorBanner) {
+      els.ogdErrorBanner.classList.add("hidden");
+    }
+
+    const endpoint = `https://api.data.gov.in/resource/${encodeURIComponent(resourceId)}?api-key=${encodeURIComponent(apiKey)}&format=json&limit=${encodeURIComponent(limit)}`;
+    if (els.ogdDirectUrlWrap) {
+      els.ogdDirectUrlWrap.innerHTML = `Direct endpoint: <a href="${escapeHtml(endpoint)}" target="_blank" rel="noopener noreferrer">${escapeHtml(endpoint)}</a>`;
+      els.ogdDirectUrlWrap.classList.remove("hidden");
+    }
+
+    if (els.ogdFetchBtn) {
+      els.ogdFetchBtn.disabled = true;
+      els.ogdFetchBtn.textContent = "Fetching...";
+    }
+
+    try {
+      const response = await fetch(endpoint);
+      const data = await response.json();
+      if (!response.ok || data.status === "error") {
+        const msg = data.message || data.error || `HTTP ${response.status}`;
+        showOgdError(`data.gov.in API error: ${escapeHtml(msg)}`);
+        return;
+      }
+      renderOgdPreview(data, keyword);
+    } catch {
+      showOgdError(
+        `Could not reach <code>api.data.gov.in</code> directly from the browser (CORS or network restriction). Open <a href="${escapeHtml(endpoint)}" target="_blank" rel="noopener noreferrer">this API link</a> in a new tab and paste the JSON response below.`
+      );
+    } finally {
+      if (els.ogdFetchBtn) {
+        els.ogdFetchBtn.disabled = false;
+        els.ogdFetchBtn.textContent = "Fetch Live Data";
+      }
+    }
+  }
+
+  function importOgdPreviewIntoCatalog() {
+    if (!state.ogdPreviewPayload || !Array.isArray(state.ogdPreviewPayload.records) || state.ogdPreviewPayload.records.length === 0) {
+      return;
+    }
+
+    const mapped = state.ogdPreviewPayload.records.map((rec, idx) =>
+      mapOgdRecordToScholarship(rec, state.ogdPreviewPayload, idx)
+    );
+    state.ogdScholarships = [...mapped, ...state.ogdScholarships];
+    saveArray(STORAGE_KEYS.OGD_SCHOLARSHIPS, state.ogdScholarships);
+
+    closeApiModal();
+    resetFilters(false);
+    showToast(`Imported ${mapped.length} record${mapped.length === 1 ? "" : "s"} from data.gov.in!`);
+  }
+
+  function clearOgdRecords() {
+    if (state.ogdScholarships.length === 0) return;
+    const removedIds = new Set(state.ogdScholarships.map((s) => s.id));
+    state.ogdScholarships = [];
+    saveArray(STORAGE_KEYS.OGD_SCHOLARSHIPS, []);
+
+    let shortlistChanged = false;
+    removedIds.forEach((id) => {
+      if (state.shortlist.delete(id)) shortlistChanged = true;
+    });
+    if (shortlistChanged) saveSet(STORAGE_KEYS.SHORTLIST, state.shortlist);
+
+    render();
+    showToast("Cleared imported data.gov.in records");
   }
 
   // Filter Actions
@@ -1114,6 +1433,50 @@
       });
     }
 
+    // Open Government Data (data.gov.in) API Modal Events
+    if (els.openApiModalBtn) {
+      els.openApiModalBtn.addEventListener("click", openApiModal);
+    }
+    if (els.apiModalCloseBtn) {
+      els.apiModalCloseBtn.addEventListener("click", closeApiModal);
+    }
+    if (els.ogdCloseFooterBtn) {
+      els.ogdCloseFooterBtn.addEventListener("click", closeApiModal);
+    }
+    if (els.apiModal) {
+      els.apiModal.addEventListener("click", (e) => {
+        if (e.target === els.apiModal) closeApiModal();
+      });
+    }
+    if (els.ogdApiForm) {
+      els.ogdApiForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        fetchOgdDataset();
+      });
+    }
+    if (els.ogdImportBtn) {
+      els.ogdImportBtn.addEventListener("click", importOgdPreviewIntoCatalog);
+    }
+    if (els.ogdClearBtn) {
+      els.ogdClearBtn.addEventListener("click", clearOgdRecords);
+    }
+    if (els.ogdParseJsonBtn) {
+      els.ogdParseJsonBtn.addEventListener("click", () => {
+        const raw = els.ogdManualJson ? els.ogdManualJson.value.trim() : "";
+        if (!raw) {
+          showOgdError("Please paste the JSON response from data.gov.in first.");
+          return;
+        }
+        try {
+          const parsed = JSON.parse(raw);
+          if (els.ogdErrorBanner) els.ogdErrorBanner.classList.add("hidden");
+          renderOgdPreview(parsed, els.ogdKeyword ? els.ogdKeyword.value : "");
+        } catch {
+          showOgdError("Invalid JSON — please copy the complete JSON response from data.gov.in.");
+        }
+      });
+    }
+
     // Mobile Drawer Events
     els.openFiltersBtn.addEventListener("click", openMobileFilters);
     els.closeFiltersBtn.addEventListener("click", closeMobileFilters);
@@ -1121,7 +1484,9 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        if (els.submitModal && !els.submitModal.classList.contains("hidden")) {
+        if (els.apiModal && !els.apiModal.classList.contains("hidden")) {
+          closeApiModal();
+        } else if (els.submitModal && !els.submitModal.classList.contains("hidden")) {
           closeSubmitModal();
         } else if (!els.modal.classList.contains("hidden")) {
           closeModal();
