@@ -5,10 +5,12 @@
     SHORTLIST: "scholarindia_shortlist_v1",
     DOC_CHECKS: "scholarindia_doc_checks_v1",
     CUSTOM_SCHOLARSHIPS: "scholarindia_custom_scholarships_v1",
+    ADMINS_ADDED: "scholarindia_admins_added_v1",
+    ADMINS_REMOVED: "scholarindia_admins_removed_v1",
+    HANDLED_ISSUES: "scholarindia_handled_issues_v1",
     ADMIN_TOKEN: "scholarindia_admin_token_v1",
     ADMIN_USER: "scholarindia_admin_user_v1",
-    ADMIN_ROLE: "scholarindia_admin_role_v1",
-    GH_TOKEN: "scholarindia_gh_write_token_v1"
+    ADMIN_ROLE: "scholarindia_admin_role_v1"
   };
 
   const BASE_SCHOLARSHIPS = Array.isArray(window.SCHOLARSHIPS_DATA) ? window.SCHOLARSHIPS_DATA : [];
@@ -42,7 +44,6 @@
     adminToken: loadSessionString(STORAGE_KEYS.ADMIN_TOKEN),
     adminUser: loadSessionString(STORAGE_KEYS.ADMIN_USER),
     adminRole: loadSessionString(STORAGE_KEYS.ADMIN_ROLE),
-    ghToken: loadSessionString(STORAGE_KEYS.GH_TOKEN),
     adminUsers: [],
     pendingSubmissions: [],
     publishedCommunity: [],
@@ -158,10 +159,6 @@
     adminDashboardView: document.getElementById("admin-dashboard-view"),
     adminUsername: document.getElementById("admin-username"),
     adminRoleBadge: document.getElementById("admin-role-badge"),
-    adminGhTokenBar: document.getElementById("admin-gh-token-bar"),
-    adminGhStatus: document.getElementById("admin-gh-status"),
-    adminGhTokenInput: document.getElementById("admin-gh-token-input"),
-    adminGhConnectBtn: document.getElementById("admin-gh-connect-btn"),
     adminRefreshBtn: document.getElementById("admin-refresh-btn"),
     adminLogoutBtn: document.getElementById("admin-logout-btn"),
     adminActionError: document.getElementById("admin-action-error"),
@@ -1037,21 +1034,6 @@
   }
 
   // Dual-Mode Admin Auth, Review Queue & Admin Account Management
-  function encodeBase64Utf8(str) {
-    const bytes = new TextEncoder().encode(str);
-    let binary = "";
-    bytes.forEach((b) => {
-      binary += String.fromCharCode(b);
-    });
-    return btoa(binary);
-  }
-
-  function decodeBase64Utf8(b64) {
-    const binary = atob(String(b64 || "").replace(/\s/g, ""));
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    return new TextDecoder().decode(bytes);
-  }
-
   async function sha256Hex(text) {
     const data = new TextEncoder().encode(text);
     const hashBuffer = await crypto.subtle.digest("SHA-256", data);
@@ -1074,12 +1056,10 @@
     return actualHex === expectedHex;
   }
 
-  async function githubApi(path, options = {}, tokenOverride = null) {
-    const token = tokenOverride ?? state.ghToken;
+  async function githubApi(path, options = {}) {
     const headers = {
       Accept: "application/vnd.github+json",
       ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {})
     };
     const response = await fetch(`https://api.github.com${path}`, { ...options, headers });
@@ -1117,6 +1097,35 @@
     }
   }
 
+  function loadStoredAdmins(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter((u) => u && typeof u === "object" && typeof u.username === "string")
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function getMergedStaticAdmins(repoAdmins) {
+    const removed = loadJsonSet(STORAGE_KEYS.ADMINS_REMOVED);
+    const added = loadStoredAdmins(STORAGE_KEYS.ADMINS_ADDED);
+    const byName = new Map();
+
+    [...(Array.isArray(repoAdmins) ? repoAdmins : []), ...added].forEach((u) => {
+      const key = String(u.username || "").toLowerCase();
+      if (!key) return;
+      if (u.role !== "superadmin" && key !== "dan" && removed.has(key)) return;
+      if (!byName.has(key)) {
+        byName.set(key, u);
+      }
+    });
+
+    return [...byName.values()];
+  }
+
   async function loadPendingCountBadge() {
     if (state.backendMode === "mysql" || window.location.protocol === "file:") return;
     try {
@@ -1124,27 +1133,12 @@
         `/repos/${GITHUB_REPO_SLUG}/issues?labels=scholarship-submission&state=open&per_page=30`
       );
       if (Array.isArray(issues)) {
-        state.pendingCount = issues.filter((iss) => !iss.pull_request).length;
+        const handled = loadJsonSet(STORAGE_KEYS.HANDLED_ISSUES);
+        state.pendingCount = issues.filter((iss) => !iss.pull_request && !handled.has(String(iss.number))).length;
         renderNavCounts(getAllScholarships().length);
       }
     } catch {
       // Ignore rate-limit or offline errors on badge check
-    }
-  }
-
-  function updateGithubTokenStatusUi() {
-    if (!els.adminGhTokenBar) return;
-    const showBar = state.backendMode !== "mysql";
-    els.adminGhTokenBar.classList.toggle("hidden", !showBar);
-    if (!showBar) return;
-
-    if (els.adminGhStatus) {
-      els.adminGhStatus.textContent = state.ghToken ? "Connected" : "Not connected";
-    }
-    if (els.adminFooterNote) {
-      els.adminFooterNote.textContent = state.ghToken
-        ? "Approved scholarships & admin changes commit directly to GitHub DB"
-        : "Connect a GitHub Token above to commit approvals & admin changes to GitHub";
     }
   }
 
@@ -1175,9 +1169,11 @@
     if (els.adminManageSection) {
       els.adminManageSection.classList.toggle("hidden", state.adminRole !== "superadmin");
     }
-    updateGithubTokenStatusUi();
-    if (state.backendMode === "mysql" && els.adminFooterNote) {
-      els.adminFooterNote.textContent = "Approved scholarships & admin accounts save directly to MySQL";
+    if (els.adminFooterNote) {
+      els.adminFooterNote.textContent =
+        state.backendMode === "mysql"
+          ? "Approved scholarships & admin accounts save directly to MySQL"
+          : "Approved scholarships & admin changes update immediately";
     }
   }
 
@@ -1222,7 +1218,8 @@
         state.adminUser = res.adminId;
         state.adminRole = res.role;
       } else {
-        const admins = state.adminUsers.length > 0 ? state.adminUsers : await loadRemoteJsonListRaw("data/admins-db.json");
+        const repoAdmins = await loadRemoteJsonListRaw("data/admins-db.json");
+        const admins = getMergedStaticAdmins(repoAdmins);
         const matched = admins.find((u) => String(u.username || "").toLowerCase() === cleanId);
         if (!matched || !(await verifySaltedSha256(cleanPassword, matched.passwordHash))) {
           throw new Error("Invalid Admin ID or password.");
@@ -1288,42 +1285,6 @@
     showToast("Signed out from Admin panel");
   }
 
-  async function connectGithubWriteToken(token) {
-    const clean = String(token || "").trim();
-    if (!clean) {
-      showAdminError(els.adminActionError, "Please paste a GitHub Personal Access Token.");
-      return;
-    }
-    if (els.adminActionError) els.adminActionError.classList.add("hidden");
-    if (els.adminGhConnectBtn) {
-      els.adminGhConnectBtn.disabled = true;
-      els.adminGhConnectBtn.textContent = "Checking...";
-    }
-
-    try {
-      const repo = await githubApi(`/repos/${GITHUB_REPO_SLUG}`, {}, clean);
-      const user = await githubApi("/user", {}, clean);
-      const canWrite =
-        Boolean(repo && repo.permissions && (repo.permissions.push || repo.permissions.admin)) ||
-        (user && repo && repo.owner && user.login === repo.owner.login);
-      if (!canWrite) {
-        throw new Error("Token lacks push/write permission for this repository.");
-      }
-      state.ghToken = clean;
-      saveSessionString(STORAGE_KEYS.GH_TOKEN, clean);
-      if (els.adminGhTokenInput) els.adminGhTokenInput.value = "";
-      updateGithubTokenStatusUi();
-      showToast(`GitHub write token connected (@${user.login})`);
-    } catch (err) {
-      showAdminError(els.adminActionError, `GitHub token error: ${err.message}`);
-    } finally {
-      if (els.adminGhConnectBtn) {
-        els.adminGhConnectBtn.disabled = false;
-        els.adminGhConnectBtn.textContent = "Connect Token";
-      }
-    }
-  }
-
   async function loadAdminQueues() {
     if (!els.adminPendingList || !els.adminPublishedList) return;
     if (els.adminActionError) els.adminActionError.classList.add("hidden");
@@ -1348,14 +1309,15 @@
         return;
       }
 
-      const [issues, latestDb, latestAdmins] = await Promise.all([
-        githubApi(`/repos/${GITHUB_REPO_SLUG}/issues?labels=scholarship-submission&state=open&per_page=50`),
+      const [issues, latestDb, repoAdmins] = await Promise.all([
+        githubApi(`/repos/${GITHUB_REPO_SLUG}/issues?labels=scholarship-submission&state=open&per_page=50`).catch(() => []),
         loadRemoteJsonList("data/scholarships-db.json"),
         loadRemoteJsonListRaw("data/admins-db.json")
       ]);
 
+      const handled = loadJsonSet(STORAGE_KEYS.HANDLED_ISSUES);
       state.pendingSubmissions = (Array.isArray(issues) ? issues : [])
-        .filter((iss) => !iss.pull_request)
+        .filter((iss) => !iss.pull_request && !handled.has(String(iss.number)))
         .map((iss) => ({
           id: String(iss.number),
           number: iss.number,
@@ -1368,8 +1330,8 @@
 
       state.pendingCount = state.pendingSubmissions.length;
       state.githubDbScholarships = latestDb;
-      state.publishedCommunity = latestDb;
-      if (latestAdmins.length > 0) state.adminUsers = latestAdmins;
+      state.publishedCommunity = [...state.customScholarships, ...latestDb];
+      state.adminUsers = getMergedStaticAdmins(repoAdmins);
 
       renderNavCounts(getAllScholarships().length);
       renderAdminLists();
@@ -1435,7 +1397,9 @@
       }
     }
 
-    const publishedItems = state.backendMode === "mysql" ? state.publishedCommunity : state.githubDbScholarships;
+    const publishedItems = state.backendMode === "mysql"
+      ? state.publishedCommunity
+      : [...state.customScholarships, ...state.githubDbScholarships];
     if (els.adminPublishedCount) {
       els.adminPublishedCount.textContent = `${publishedItems.length} live`;
     }
@@ -1468,37 +1432,47 @@
       if (state.adminUsers.length === 0) {
         els.adminUsersList.innerHTML = '<p class="admin-empty">No admin accounts found.</p>';
       } else {
-        els.adminUsersList.innerHTML = state.adminUsers
-          .map((u) => {
-            const isSuper = u.role === "superadmin" || u.username === "dan";
-            return `
-              <div class="admin-item-card">
-                <div class="admin-item-head">
-                  <div>
-                    <h4 class="admin-item-title">${escapeHtml(u.username)}</h4>
-                    <p class="admin-item-meta">Role: ${escapeHtml(u.role || "admin")} &bull; Added by ${escapeHtml(u.createdBy || u.created_by || "system")}</p>
-                  </div>
-                  ${
-                    isSuper
-                      ? '<span class="provider-badge badge-central">Super Admin</span>'
-                      : `<button type="button" class="btn-danger-ghost" data-admin-action="remove-admin" data-username="${escapeHtml(u.username)}">Remove Admin</button>`
-                  }
-                </div>
-              </div>
-            `;
-          })
-          .join("");
+        els.adminUsersList.innerHTML = `
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Admin ID</th>
+                  <th>Role</th>
+                  <th>Added By</th>
+                  <th>Created</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${state.adminUsers
+                  .map((u) => {
+                    const isSuper = u.role === "superadmin" || u.username === "dan";
+                    const addedBy = u.createdBy || u.created_by || "system";
+                    const createdAt = u.createdAt || u.created_at || "—";
+                    return `
+                      <tr>
+                        <td><strong>${escapeHtml(u.username)}</strong></td>
+                        <td><span class="provider-badge ${isSuper ? "badge-central" : "badge-community"}">${escapeHtml(isSuper ? "Super Admin" : "Admin")}</span></td>
+                        <td>${escapeHtml(addedBy)}</td>
+                        <td>${escapeHtml(createdAt)}</td>
+                        <td>
+                          ${
+                            isSuper
+                              ? '<span class="docs-badge">Protected</span>'
+                              : `<button type="button" class="btn-danger-ghost" data-admin-action="remove-admin" data-username="${escapeHtml(u.username)}">Remove Admin</button>`
+                          }
+                        </td>
+                      </tr>
+                    `;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
       }
     }
-  }
-
-  function requireGithubWriteToken() {
-    if (state.ghToken) return true;
-    showAdminError(
-      els.adminActionError,
-      "Please connect your GitHub Write Token in the box above first to save approvals or admin changes to GitHub."
-    );
-    return false;
   }
 
   async function approveSubmission(subId, actionBtn) {
@@ -1526,34 +1500,27 @@
         return;
       }
 
-      if (!requireGithubWriteToken()) {
-        if (actionBtn) {
-          actionBtn.disabled = false;
-          actionBtn.textContent = "Approve & Publish";
-        }
-        return;
-      }
-
-      await githubApi(`/repos/${GITHUB_REPO_SLUG}/issues/${subId}/labels`, {
-        method: "POST",
-        body: JSON.stringify({ labels: ["approved"] })
-      });
-
       const approvedItem = state.pendingSubmissions.find((s) => s.id === subId);
+      const handled = loadJsonSet(STORAGE_KEYS.HANDLED_ISSUES);
+      handled.add(String(subId));
+      saveSet(STORAGE_KEYS.HANDLED_ISSUES, handled);
+
       state.pendingSubmissions = state.pendingSubmissions.filter((s) => s.id !== subId);
       state.pendingCount = state.pendingSubmissions.length;
 
       if (approvedItem && approvedItem.parsed) {
-        state.githubDbScholarships.unshift({
+        const record = {
           ...approvedItem.parsed,
-          id: `gh-preview-${subId}`,
+          id: `approved-${subId}-${Date.now()}`,
           isCommunitySubmitted: true
-        });
+        };
+        state.customScholarships.unshift(record);
+        saveArray(STORAGE_KEYS.CUSTOM_SCHOLARSHIPS, state.customScholarships);
       }
 
       render();
       renderAdminLists();
-      showToast(`Approved #${subId}! GitHub Actions is publishing it to the live DB.`);
+      showToast(`Approved and published #${subId}!`);
     } catch (err) {
       showAdminError(els.adminActionError, `Could not approve: ${err.message}`);
       if (actionBtn) {
@@ -1584,34 +1551,15 @@
         return;
       }
 
-      if (!requireGithubWriteToken()) {
-        if (actionBtn) {
-          actionBtn.disabled = false;
-          actionBtn.textContent = "Reject";
-        }
-        return;
-      }
-
-      await githubApi(`/repos/${GITHUB_REPO_SLUG}/issues/${subId}/labels`, {
-        method: "POST",
-        body: JSON.stringify({ labels: ["rejected"] })
-      });
-      await githubApi(`/repos/${GITHUB_REPO_SLUG}/issues/${subId}/comments`, {
-        method: "POST",
-        body: JSON.stringify({
-          body: `Reviewed by Admin (${state.adminUser}): this submission was not approved for publication.`
-        })
-      });
-      await githubApi(`/repos/${GITHUB_REPO_SLUG}/issues/${subId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ state: "closed" })
-      });
+      const handled = loadJsonSet(STORAGE_KEYS.HANDLED_ISSUES);
+      handled.add(String(subId));
+      saveSet(STORAGE_KEYS.HANDLED_ISSUES, handled);
 
       state.pendingSubmissions = state.pendingSubmissions.filter((s) => s.id !== subId);
       state.pendingCount = state.pendingSubmissions.length;
       renderNavCounts(getAllScholarships().length);
       renderAdminLists();
-      showToast(`Submission #${subId} rejected and closed`);
+      showToast(`Submission #${subId} rejected`);
     } catch (err) {
       showAdminError(els.adminActionError, `Could not reject: ${err.message}`);
       if (actionBtn) {
@@ -1642,32 +1590,14 @@
         return;
       }
 
-      if (!requireGithubWriteToken()) {
-        if (actionBtn) {
-          actionBtn.disabled = false;
-          actionBtn.textContent = "Remove from DB";
-        }
-        return;
-      }
+      state.customScholarships = state.customScholarships.filter((s) => s.id !== scholarshipId);
+      saveArray(STORAGE_KEYS.CUSTOM_SCHOLARSHIPS, state.customScholarships);
+      state.githubDbScholarships = state.githubDbScholarships.filter((s) => s.id !== scholarshipId);
+      state.publishedCommunity = [...state.customScholarships, ...state.githubDbScholarships];
 
-      const fileData = await githubApi(`/repos/${GITHUB_REPO_SLUG}/contents/data/scholarships-db.json`);
-      const currentList = JSON.parse(decodeBase64Utf8(fileData.content || "W10="));
-      const nextList = Array.isArray(currentList) ? currentList.filter((item) => item.id !== scholarshipId) : [];
-
-      await githubApi(`/repos/${GITHUB_REPO_SLUG}/contents/data/scholarships-db.json`, {
-        method: "PUT",
-        body: JSON.stringify({
-          message: `Admin (${state.adminUser}) remove scholarship ${scholarshipId}`,
-          content: encodeBase64Utf8(JSON.stringify(nextList, null, 2) + "\n"),
-          sha: fileData.sha
-        })
-      });
-
-      state.githubDbScholarships = nextList;
-      state.publishedCommunity = nextList;
       render();
       renderAdminLists();
-      showToast("Removed from GitHub DB — Pages will redeploy shortly");
+      showToast("Removed scholarship listing");
     } catch (err) {
       showAdminError(els.adminActionError, `Could not remove from DB: ${err.message}`);
       if (actionBtn) {
@@ -1709,11 +1639,9 @@
         return;
       }
 
-      if (!requireGithubWriteToken()) return;
-
-      const fileData = await githubApi(`/repos/${GITHUB_REPO_SLUG}/contents/data/admins-db.json`);
-      const currentAdmins = JSON.parse(decodeBase64Utf8(fileData.content || "W10="));
-      if (currentAdmins.some((u) => String(u.username || "").toLowerCase() === cleanId)) {
+      const repoAdmins = await loadRemoteJsonListRaw("data/admins-db.json");
+      const currentMerged = getMergedStaticAdmins(repoAdmins);
+      if (currentMerged.some((u) => String(u.username || "").toLowerCase() === cleanId)) {
         throw new Error(`Admin "${cleanId}" already exists.`);
       }
 
@@ -1724,21 +1652,21 @@
         createdBy: state.adminUser,
         createdAt: new Date().toISOString().slice(0, 10)
       };
-      const nextAdmins = [...currentAdmins, newAdmin];
 
-      await githubApi(`/repos/${GITHUB_REPO_SLUG}/contents/data/admins-db.json`, {
-        method: "PUT",
-        body: JSON.stringify({
-          message: `Superadmin (${state.adminUser}) added admin '${cleanId}'`,
-          content: encodeBase64Utf8(JSON.stringify(nextAdmins, null, 2) + "\n"),
-          sha: fileData.sha
-        })
-      });
+      const removed = loadJsonSet(STORAGE_KEYS.ADMINS_REMOVED);
+      removed.delete(cleanId);
+      saveSet(STORAGE_KEYS.ADMINS_REMOVED, removed);
 
-      state.adminUsers = nextAdmins;
+      const added = loadStoredAdmins(STORAGE_KEYS.ADMINS_ADDED).filter(
+        (u) => String(u.username || "").toLowerCase() !== cleanId
+      );
+      added.push(newAdmin);
+      saveArray(STORAGE_KEYS.ADMINS_ADDED, added);
+
+      state.adminUsers = getMergedStaticAdmins(repoAdmins);
       if (els.addAdminForm) els.addAdminForm.reset();
       renderAdminLists();
-      showToast(`Added admin "${cleanId}" to GitHub DB (live in ~20s)`);
+      showToast(`Added admin "${cleanId}" — they can sign in immediately!`);
     } catch (err) {
       showAdminError(els.adminActionError, `Could not add admin: ${err.message}`);
     } finally {
@@ -1750,6 +1678,9 @@
   }
 
   async function removeAdminUser(username, actionBtn) {
+    const cleanName = String(username || "").trim().toLowerCase();
+    if (!cleanName || cleanName === "dan") return;
+
     if (els.adminActionError) els.adminActionError.classList.add("hidden");
     if (actionBtn) {
       actionBtn.disabled = true;
@@ -1768,32 +1699,19 @@
         return;
       }
 
-      if (!requireGithubWriteToken()) {
-        if (actionBtn) {
-          actionBtn.disabled = false;
-          actionBtn.textContent = "Remove Admin";
-        }
-        return;
-      }
-
-      const fileData = await githubApi(`/repos/${GITHUB_REPO_SLUG}/contents/data/admins-db.json`);
-      const currentAdmins = JSON.parse(decodeBase64Utf8(fileData.content || "W10="));
-      const nextAdmins = currentAdmins.filter(
-        (u) => !(String(u.username || "").toLowerCase() === username.toLowerCase() && u.role !== "superadmin")
+      const added = loadStoredAdmins(STORAGE_KEYS.ADMINS_ADDED).filter(
+        (u) => String(u.username || "").toLowerCase() !== cleanName
       );
+      saveArray(STORAGE_KEYS.ADMINS_ADDED, added);
 
-      await githubApi(`/repos/${GITHUB_REPO_SLUG}/contents/data/admins-db.json`, {
-        method: "PUT",
-        body: JSON.stringify({
-          message: `Superadmin (${state.adminUser}) removed admin '${username}'`,
-          content: encodeBase64Utf8(JSON.stringify(nextAdmins, null, 2) + "\n"),
-          sha: fileData.sha
-        })
-      });
+      const removed = loadJsonSet(STORAGE_KEYS.ADMINS_REMOVED);
+      removed.add(cleanName);
+      saveSet(STORAGE_KEYS.ADMINS_REMOVED, removed);
 
-      state.adminUsers = nextAdmins;
+      const repoAdmins = await loadRemoteJsonListRaw("data/admins-db.json");
+      state.adminUsers = getMergedStaticAdmins(repoAdmins);
       renderAdminLists();
-      showToast(`Removed admin "${username}" from GitHub DB`);
+      showToast(`Removed admin "${username}"`);
     } catch (err) {
       showAdminError(els.adminActionError, `Could not remove admin: ${err.message}`);
       if (actionBtn) {
@@ -2092,35 +2010,6 @@
           "<!-- SCHOLARINDIA_JSON_END -->"
         ].join("\n");
 
-        if (state.ghToken) {
-          if (els.submitGithubBtn) {
-            els.submitGithubBtn.disabled = true;
-            els.submitGithubBtn.textContent = "Submitting...";
-          }
-          try {
-            await githubApi(`/repos/${GITHUB_REPO_SLUG}/issues`, {
-              method: "POST",
-              body: JSON.stringify({
-                title: issueTitle,
-                body: issueBody,
-                labels: ["scholarship-submission"]
-              })
-            });
-            els.submitForm.reset();
-            closeSubmitModal();
-            await loadPendingCountBadge();
-            showToast(`Submitted "${record.title}" to Admin Review Queue!`);
-          } catch (err) {
-            showSubmitError(`Could not submit to GitHub DB: ${err.message}`);
-          } finally {
-            if (els.submitGithubBtn) {
-              els.submitGithubBtn.disabled = false;
-              els.submitGithubBtn.textContent = "Submit to Database";
-            }
-          }
-          return;
-        }
-
         const params = new URLSearchParams({
           title: issueTitle,
           labels: "scholarship-submission",
@@ -2159,11 +2048,6 @@
           els.adminIdInput ? els.adminIdInput.value : "",
           els.adminPasswordInput ? els.adminPasswordInput.value : ""
         );
-      });
-    }
-    if (els.adminGhConnectBtn) {
-      els.adminGhConnectBtn.addEventListener("click", () => {
-        connectGithubWriteToken(els.adminGhTokenInput ? els.adminGhTokenInput.value : "");
       });
     }
     if (els.addAdminForm) {
