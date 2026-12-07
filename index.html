@@ -41,6 +41,15 @@
           <span>My Shortlist</span>
           <span class="nav-count nav-count--accent" id="nav-shortlist-count">0</span>
         </button>
+        <button type="button" id="open-api-modal-btn" class="nav-tab">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <ellipse cx="12" cy="5" rx="9" ry="3" />
+            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+          </svg>
+          <span>Open Data API</span>
+          <span class="nav-count hidden" id="nav-ogd-count">0</span>
+        </button>
         <button type="button" id="open-submit-modal-btn" class="nav-tab nav-tab--cta">
           <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
             <line x1="12" y1="5" x2="12" y2="19" />
@@ -685,6 +694,103 @@
           <div class="modal-footer-right">
             <button type="button" id="submit-cancel-btn" class="btn-outline">Cancel</button>
             <button type="submit" id="submit-publish-btn" class="btn-primary">Publish Scholarship</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Open Government Data (data.gov.in) API Modal -->
+  <div id="api-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="api-modal-title">
+    <div class="modal-card modal-card--wide">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-badges">
+            <span class="provider-badge badge-state">data.gov.in OGD API</span>
+          </div>
+          <h2 id="api-modal-title">Fetch More Details via data.gov.in Free API</h2>
+          <p class="modal-provider">
+            Connect your free <a href="https://data.gov.in/" target="_blank" rel="noopener noreferrer">data.gov.in</a> API key and any scholarship dataset Resource ID to pull live government records into ScholarIndia.
+          </p>
+        </div>
+        <button type="button" id="api-modal-close-btn" class="icon-btn" aria-label="Close Open Data API modal">&times;</button>
+      </div>
+
+      <form id="ogd-api-form" class="submit-form">
+        <div class="modal-body">
+          <div class="ogd-help-banner">
+            <strong>How to get your free key &amp; Resource ID:</strong>
+            1) Register free at <a href="https://data.gov.in/" target="_blank" rel="noopener noreferrer">data.gov.in</a> and copy your API key from <em>My Account</em>.
+            2) Browse <a href="https://data.gov.in/search?title=scholarship" target="_blank" rel="noopener noreferrer">scholarship datasets on data.gov.in</a>, open a dataset, and copy its <strong>Resource ID</strong> (from the API tab).
+          </div>
+
+          <div id="ogd-error-banner" class="form-error-banner hidden" role="alert"></div>
+
+          <div class="submit-grid">
+            <div class="submit-field">
+              <label for="ogd-api-key">Free data.gov.in API Key <span class="req">*</span></label>
+              <input type="password" id="ogd-api-key" required autocomplete="off" placeholder="Paste your data.gov.in API key" />
+            </div>
+
+            <div class="submit-field">
+              <label for="ogd-resource-id">Dataset Resource ID (or full API URL) <span class="req">*</span></label>
+              <input type="text" id="ogd-resource-id" required placeholder="e.g., 3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69" />
+            </div>
+
+            <div class="submit-field">
+              <label for="ogd-limit">Records to Fetch</label>
+              <select id="ogd-limit">
+                <option value="10">10 records</option>
+                <option value="25" selected>25 records</option>
+                <option value="50">50 records</option>
+                <option value="100">100 records</option>
+              </select>
+            </div>
+
+            <div class="submit-field">
+              <label for="ogd-keyword">Optional Filter Keyword</label>
+              <input type="text" id="ogd-keyword" placeholder="e.g., Maharashtra, SC, Post Matric" />
+            </div>
+
+            <div class="submit-field submit-field--full">
+              <label class="check-pill ogd-remember-pill">
+                <input type="checkbox" id="ogd-remember-key" />
+                <span>Save API key &amp; Resource ID in my browser (<code>localStorage</code>) — never sent to GitHub</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="ogd-preview-wrap" class="ogd-preview-wrap hidden">
+            <div class="ogd-preview-meta">
+              <div>
+                <h3 id="ogd-dataset-title" class="ogd-dataset-title">Dataset Preview</h3>
+                <p id="ogd-dataset-stats" class="ogd-dataset-stats"></p>
+              </div>
+              <button type="button" id="ogd-import-btn" class="btn-primary">Add Records to Catalog</button>
+            </div>
+            <div id="ogd-table-scroll" class="ogd-table-scroll"></div>
+          </div>
+
+          <details class="ogd-json-fallback">
+            <summary>Browser CORS blocked? Paste JSON response manually</summary>
+            <div class="ogd-fallback-body">
+              <p class="field-help">
+                If your browser blocks direct requests to <code>api.data.gov.in</code>, open the generated URL in a new tab, copy the JSON output, and paste it below:
+              </p>
+              <p id="ogd-direct-url-wrap" class="ogd-direct-url hidden"></p>
+              <textarea id="ogd-manual-json" rows="4" placeholder='{"title": "...", "records": [...]}'></textarea>
+              <div class="ogd-fallback-actions">
+                <button type="button" id="ogd-parse-json-btn" class="btn-outline">Load Pasted JSON</button>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="ogd-clear-btn" class="btn-danger-ghost hidden">Clear Imported API Records</button>
+          <div class="modal-footer-right">
+            <button type="button" id="ogd-close-footer-btn" class="btn-outline">Close</button>
+            <button type="submit" id="ogd-fetch-btn" class="btn-primary">Fetch Live Data</button>
           </div>
         </div>
       </form>
