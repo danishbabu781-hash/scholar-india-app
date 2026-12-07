@@ -1,0 +1,9 @@
+[
+  {
+    "username": "dan",
+    "passwordHash": "sha256$c61d62c2fa3e9cd8d437f5762343663e$5d4618e9830e1a3862c7ecb640c1d3dba380ac29b57311c1fc5b360e89c2bb77",
+    "role": "superadmin",
+    "createdBy": "system",
+    "createdAt": "2026-12-07"
+  }
+]
