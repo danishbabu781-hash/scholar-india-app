@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScholarIndia — Eligibility &amp; Scholarship Discovery Portal</title>
+  <meta name="description" content="Discover central government, AICTE, UGC, state, and private foundation scholarships for Indian college students with real-time eligibility filters, document checklists, and personal shortlisting." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to scholarships</a>
+
+  <!-- Top Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+            <path d="M6 12v5c3 3 9 3 12 0v-5" />
+          </svg>
+        </div>
+        <div>
+          <span class="brand-name">ScholarIndia</span>
+          <span class="brand-tagline">College Scholarship &amp; Eligibility Portal</span>
+        </div>
+      </div>
+
+      <nav class="header-nav" aria-label="Primary view navigation">
+        <button type="button" id="nav-all-btn" class="nav-tab is-active" aria-pressed="true">
+          <span>All Scholarships</span>
+          <span class="nav-count" id="nav-all-count">0</span>
+        </button>
+        <button type="button" id="nav-shortlist-btn" class="nav-tab" aria-pressed="false">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+          </svg>
+          <span>My Shortlist</span>
+          <span class="nav-count nav-count--accent" id="nav-shortlist-count">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Hero & Guided Personal Eligibility Search Box -->
+  <section class="hero-band" aria-labelledby="hero-title">
+    <div class="container hero-inner">
+      <div class="hero-copy">
+        <div class="hero-eyebrow">Central &bull; AICTE / UGC &bull; State &bull; Private CSR &bull; Institutions</div>
+        <h1 id="hero-title">Find Indian College Scholarships You Qualify For</h1>
+        <p class="hero-subtitle">
+          Enter your personal academic, income, and domicile details below to instantly discover scholarships available for you.
+        </p>
+      </div>
+
+      <form id="finder-form" class="hero-search-panel" onsubmit="return false;" aria-label="Personal scholarship eligibility search">
+        <div class="finder-header">
+          <div>
+            <h2 class="finder-title">Check Available Scholarships For Your Profile</h2>
+            <p class="finder-subtitle">Fill in the details that apply to you &mdash; matching schemes update automatically.</p>
+          </div>
+          <span id="finder-live-badge" class="finder-live-badge">26 matching</span>
+        </div>
+
+        <div class="finder-search-row">
+          <label class="sr-only" for="keyword-search">Search scholarships by name, provider, course, or keyword</label>
+          <div class="search-box">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              type="search"
+              id="keyword-search"
+              placeholder="Optional keywords: scheme name, BTech, MBBS, girl child, NSP, Reliance..."
+              autocomplete="off"
+            />
+            <button type="button" id="clear-search-btn" class="clear-input-btn hidden" aria-label="Clear search">&times;</button>
+          </div>
+        </div>
+
+        <div class="finder-grid">
+          <div class="finder-field">
+            <label for="finder-level">Educational Qualification</label>
+            <select id="finder-level" data-filter-key="level">
+              <option value="all">Any Qualification</option>
+              <option value="Diploma">Diploma / Polytechnic</option>
+              <option value="UG">Undergraduate (UG)</option>
+              <option value="PG">Postgraduate (PG)</option>
+              <option value="PhD">PhD / Research</option>
+            </select>
+          </div>
+
+          <div class="finder-field">
+            <label for="finder-stream">Course Stream</label>
+            <select id="finder-stream" data-filter-key="stream">
+              <option value="all">Any Stream</option>
+              <option value="Engineering & Tech">Engineering &amp; Tech</option>
+              <option value="Medical & Allied">Medical &amp; Allied</option>
+              <option value="Science">Science</option>
+              <option value="Arts / Commerce / Humanities">Arts / Commerce / Humanities</option>
+              <option value="Management / Law">Management / Law</option>
+              <option value="General / Any Stream">General / Any Stream</option>
+            </select>
+          </div>
+
+          <div class="finder-field">
+            <label for="finder-category">Social Category</label>
+            <select id="finder-category" data-filter-key="category">
+              <option value="all">Any Category</option>
+              <option value="General">General</option>
+              <option value="OBC">OBC</option>
+              <option value="SC">SC</option>
+              <option value="ST">ST</option>
+              <option value="EWS">EWS</option>
+              <option value="Minority">Minority</option>
+              <option value="PwD">PwD (Divyangjan)</option>
+            </select>
+          </div>
+
+          <div class="finder-field">
+            <label for="finder-gender">Gender</label>
+            <select id="finder-gender" data-filter-key="gender">
+              <option value="all">Any Gender</option>
+              <option value="Female">Female</option>
+              <option value="Male">Male</option>
+              <option value="Transgender / Other">Transgender / Other</option>
+            </select>
+          </div>
+
+          <div class="finder-field">
+            <label for="finder-income">Annual Family Income</label>
+            <select id="finder-income" data-filter-key="income">
+              <option value="any">Any / Not Specified</option>
+              <option value="100000">Up to &#8377;1,00,000</option>
+              <option value="250000">Up to &#8377;2,50,000</option>
+              <option value="450000">Up to &#8377;4,50,000</option>
+              <option value="600000">Up to &#8377;6,00,000</option>
+              <option value="800000">Up to &#8377;8,00,000</option>
+              <option value="1500000">Up to &#8377;15,00,000</option>
+              <option value="2000000">Above &#8377;15,00,000</option>
+            </select>
+          </div>
+
+          <div class="finder-field">
+            <label for="finder-marks">Academic Percentage (%)</label>
+            <input
+              type="number"
+              id="finder-marks"
+              data-filter-key="marks"
+              min="0"
+              max="100"
+              step="1"
+              placeholder="e.g. 75 (optional)"
+            />
+          </div>
+
+          <div class="finder-field">
+            <label for="finder-state">Home State / Domicile</label>
+            <select id="finder-state" data-filter-key="state"></select>
+          </div>
+
+          <div class="finder-field">
+            <label for="finder-provider">Scholarship Provider</label>
+            <select id="finder-provider" data-filter-key="provider">
+              <option value="all">All Providers</option>
+              <option value="Central Govt">Central Govt (NSP / Ministries)</option>
+              <option value="AICTE / UGC">AICTE / UGC</option>
+              <option value="State Portal">State Scholarship Portals</option>
+              <option value="Private / CSR">Private &amp; CSR Foundations</option>
+              <option value="Educational Institution">Educational Institutions</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="finder-footer">
+          <div class="quick-presets" aria-label="Quick filter presets">
+            <span class="preset-label">Quick presets:</span>
+            <button type="button" class="preset-chip" data-preset="girl">Girl Students</button>
+            <button type="button" class="preset-chip" data-preset="engineering">Engineering &amp; Tech</button>
+            <button type="button" class="preset-chip" data-preset="low-income">Income &le; &#8377;2.5L</button>
+            <button type="button" class="preset-chip" data-preset="sc-st-obc">SC / ST / OBC</button>
+            <button type="button" class="preset-chip" data-preset="private">Private / CSR</button>
+          </div>
+
+          <div class="finder-actions">
+            <button type="button" id="finder-reset-btn" class="btn-outline finder-reset-btn">Clear Details</button>
+            <button type="submit" id="finder-submit-btn" class="btn-primary finder-submit-btn">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <span id="finder-submit-label">Show Available Scholarships</span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <main id="main-content" class="container workspace">
+    <!-- Filter Backdrop for Mobile Drawer -->
+    <div id="filter-backdrop" class="filter-backdrop hidden" aria-hidden="true"></div>
+
+    <!-- Filter Sidebar -->
+    <aside id="filter-sidebar" class="filter-sidebar" aria-label="Eligibility filters">
+      <div class="sidebar-header">
+        <div>
+          <h2>Eligibility Filters</h2>
+          <p class="sidebar-hint">Real-time matching based on your profile</p>
+        </div>
+        <div class="sidebar-actions">
+          <button type="button" id="reset-filters-btn" class="text-btn">Reset all</button>
+          <button type="button" id="close-filters-btn" class="icon-btn mobile-only" aria-label="Close filters">&times;</button>
+        </div>
+      </div>
+
+      <form id="filter-form" class="filter-form" onsubmit="return false;">
+        <div class="filter-group">
+          <label for="filter-level">Course Level</label>
+          <select id="filter-level" data-filter-key="level">
+            <option value="all">All Levels</option>
+            <option value="Diploma">Diploma / Polytechnic</option>
+            <option value="UG">Undergraduate (UG)</option>
+            <option value="PG">Postgraduate (PG)</option>
+            <option value="PhD">PhD / Research</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <label for="filter-stream">Course Stream</label>
+          <select id="filter-stream" data-filter-key="stream">
+            <option value="all">All Streams</option>
+            <option value="Engineering & Tech">Engineering &amp; Tech</option>
+            <option value="Medical & Allied">Medical &amp; Allied</option>
+            <option value="Science">Science</option>
+            <option value="Arts / Commerce / Humanities">Arts / Commerce / Humanities</option>
+            <option value="Management / Law">Management / Law</option>
+            <option value="General / Any Stream">General / Any Stream</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <label for="filter-category">Social Category</label>
+          <select id="filter-category" data-filter-key="category">
+            <option value="all">All Categories</option>
+            <option value="General">General</option>
+            <option value="OBC">OBC</option>
+            <option value="SC">SC</option>
+            <option value="ST">ST</option>
+            <option value="EWS">EWS</option>
+            <option value="Minority">Minority</option>
+            <option value="PwD">PwD (Divyangjan)</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <label for="filter-gender">Gender</label>
+          <select id="filter-gender" data-filter-key="gender">
+            <option value="all">All Genders</option>
+            <option value="Female">Female</option>
+            <option value="Male">Male</option>
+            <option value="Transgender / Other">Transgender / Other</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <div class="label-row">
+            <label for="filter-income">Your Family Income (&#8377;/yr)</label>
+            <span id="income-display" class="filter-value-pill">Any</span>
+          </div>
+          <select id="filter-income" data-filter-key="income">
+            <option value="any">Any / Not Specified</option>
+            <option value="100000">Up to &#8377;1,00,000</option>
+            <option value="250000">Up to &#8377;2,50,000</option>
+            <option value="450000">Up to &#8377;4,50,000</option>
+            <option value="600000">Up to &#8377;6,00,000</option>
+            <option value="800000">Up to &#8377;8,00,000</option>
+            <option value="1500000">Up to &#8377;15,00,000</option>
+            <option value="2000000">Above &#8377;15,00,000</option>
+          </select>
+          <p class="field-help">Shows schemes whose income ceiling covers your family income (or have no income cap).</p>
+        </div>
+
+        <div class="filter-group">
+          <div class="label-row">
+            <label for="filter-marks">Your Last Exam %</label>
+            <span id="marks-display" class="filter-value-pill">Any</span>
+          </div>
+          <div class="marks-control">
+            <input type="range" id="filter-marks-range" min="0" max="100" step="5" value="0" aria-label="Academic percentage slider" />
+            <input type="number" id="filter-marks" data-filter-key="marks" min="0" max="100" step="1" placeholder="Any" aria-label="Academic percentage input" />
+          </div>
+          <p class="field-help">Leave blank or 0 to view all cutoffs; enter e.g. 75 to see schemes you meet.</p>
+        </div>
+
+        <div class="filter-group">
+          <label for="filter-state">Home State / Domicile</label>
+          <select id="filter-state" data-filter-key="state">
+            <option value="all">All States (Show Everything)</option>
+            <option value="Andhra Pradesh">Andhra Pradesh</option>
+            <option value="Arunachal Pradesh">Arunachal Pradesh</option>
+            <option value="Assam">Assam</option>
+            <option value="Bihar">Bihar</option>
+            <option value="Chhattisgarh">Chhattisgarh</option>
+            <option value="Delhi">Delhi (NCT)</option>
+            <option value="Goa">Goa</option>
+            <option value="Gujarat">Gujarat</option>
+            <option value="Haryana">Haryana</option>
+            <option value="Himachal Pradesh">Himachal Pradesh</option>
+            <option value="Jammu & Kashmir">Jammu &amp; Kashmir</option>
+            <option value="Jharkhand">Jharkhand</option>
+            <option value="Karnataka">Karnataka</option>
+            <option value="Kerala">Kerala</option>
+            <option value="Madhya Pradesh">Madhya Pradesh</option>
+            <option value="Maharashtra">Maharashtra</option>
+            <option value="Manipur">Manipur</option>
+            <option value="Meghalaya">Meghalaya</option>
+            <option value="Mizoram">Mizoram</option>
+            <option value="Nagaland">Nagaland</option>
+            <option value="Odisha">Odisha</option>
+            <option value="Punjab">Punjab</option>
+            <option value="Rajasthan">Rajasthan</option>
+            <option value="Sikkim">Sikkim</option>
+            <option value="Tamil Nadu">Tamil Nadu</option>
+            <option value="Telangana">Telangana</option>
+            <option value="Tripura">Tripura</option>
+            <option value="Uttar Pradesh">Uttar Pradesh</option>
+            <option value="Uttarakhand">Uttarakhand</option>
+            <option value="West Bengal">West Bengal</option>
+          </select>
+          <p class="field-help">Includes All-India schemes plus scholarships specific to your state.</p>
+        </div>
+
+        <div class="filter-group">
+          <label for="filter-provider">Portal / Provider Type</label>
+          <select id="filter-provider" data-filter-key="provider">
+            <option value="all">All Providers</option>
+            <option value="Central Govt">Central Govt (NSP / Ministries)</option>
+            <option value="AICTE / UGC">AICTE / UGC</option>
+            <option value="State Portal">State Scholarship Portals</option>
+            <option value="Private / CSR">Private &amp; CSR Foundations</option>
+            <option value="Educational Institution">Educational Institutions</option>
+          </select>
+        </div>
+      </form>
+    </aside>
+
+    <!-- Results Column -->
+    <section class="results-section" aria-live="polite">
+      <!-- Dynamic Summary Counters -->
+      <div class="summary-counters" aria-label="Scholarship summary counters">
+        <button type="button" class="counter-card" data-counter-view="all">
+          <span class="counter-label">Total Available</span>
+          <span id="counter-total" class="counter-value">0</span>
+        </button>
+        <div class="counter-card counter-card--match">
+          <span class="counter-label">Matching Your Filters</span>
+          <span id="counter-matching" class="counter-value">0</span>
+        </div>
+        <button type="button" class="counter-card counter-card--saved" data-counter-view="shortlist">
+          <span class="counter-label">Saved to Shortlist</span>
+          <span id="counter-saved" class="counter-value">0</span>
+        </button>
+      </div>
+
+      <div class="results-toolbar">
+        <div class="results-meta">
+          <button type="button" id="open-filters-btn" class="btn-outline mobile-only">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+            </svg>
+            <span>Filters</span>
+            <span id="mobile-filter-badge" class="badge-dot hidden"></span>
+          </button>
+          <div>
+            <h2 id="results-heading" class="results-title">Eligible Scholarships</h2>
+            <p id="results-count" class="results-count">Loading scholarships...</p>
+          </div>
+        </div>
+
+        <div class="results-controls">
+          <label class="sort-label" for="sort-select">Sort by</label>
+          <select id="sort-select" class="sort-select">
+            <option value="relevance">Recommended</option>
+            <option value="amount-desc">Highest Award Amount</option>
+            <option value="marks-asc">Lowest Marks Cutoff</option>
+            <option value="income-desc">Highest Income Ceiling</option>
+          </select>
+          <button type="button" id="clear-shortlist-btn" class="btn-danger-ghost hidden">Clear Shortlist</button>
+        </div>
+      </div>
+
+      <!-- Active Filter Chips -->
+      <div id="active-filters-bar" class="active-filters-bar hidden" aria-label="Active filters"></div>
+
+      <!-- Cards Grid -->
+      <div id="scholarship-grid" class="scholarship-grid"></div>
+
+      <!-- Empty State -->
+      <div id="empty-state" class="empty-state hidden">
+        <div class="empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+        </div>
+        <h3 id="empty-title">No matching scholarships found</h3>
+        <p id="empty-description">Try loosening your income limit, academic percentage, or category filters to explore more schemes.</p>
+        <button type="button" id="empty-cta-btn" class="btn-primary">Reset All Filters</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>ScholarIndia</strong> &mdash; Student-first discovery portal. Eligibility thresholds and tentative windows are curated for guidance; always confirm final dates and circulars on the official portal before applying.
+      </p>
+      <p class="footer-meta">Shortlist &amp; document checklists are saved locally in your browser (<code>localStorage</code>).</p>
+    </div>
+  </footer>
+
+  <!-- Focused Detail Modal -->
+  <div id="detail-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-badges" id="modal-badges"></div>
+          <h2 id="modal-title">Scholarship Title</h2>
+          <p id="modal-provider" class="modal-provider"></p>
+        </div>
+        <button type="button" id="modal-close-btn" class="icon-btn" aria-label="Close modal">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <p id="modal-summary" class="modal-summary"></p>
+
+        <!-- Key Highlights Strip -->
+        <div class="modal-highlights" id="modal-highlights"></div>
+
+        <!-- Eligibility Matrix -->
+        <section class="modal-section" aria-labelledby="eligibility-heading">
+          <h3 id="eligibility-heading">Eligibility Criteria</h3>
+          <dl class="eligibility-grid" id="modal-eligibility"></dl>
+        </section>
+
+        <!-- Benefits & Selection -->
+        <section class="modal-section" aria-labelledby="benefits-heading">
+          <h3 id="benefits-heading">Benefits &amp; Application Window</h3>
+          <div id="modal-benefits" class="modal-detail-box"></div>
+        </section>
+
+        <!-- Application Procedure -->
+        <section class="modal-section" aria-labelledby="procedure-heading">
+          <h3 id="procedure-heading">Application Procedure</h3>
+          <ol id="modal-procedure" class="procedure-list"></ol>
+        </section>
+
+        <!-- Interactive Document Checklist -->
+        <section class="modal-section" aria-labelledby="docs-heading">
+          <div class="docs-header">
+            <h3 id="docs-heading">Required Documents Checklist</h3>
+            <span id="docs-progress-label" class="docs-progress-label">0 of 0 ready</span>
+          </div>
+          <div class="docs-progress-bar" aria-hidden="true">
+            <div id="docs-progress-fill" class="docs-progress-fill"></div>
+          </div>
+          <ul id="modal-docs-list" class="docs-checklist"></ul>
+        </section>
+
+        <p class="modal-disclaimer">
+          Note: Keep scanned PDFs (typically &lt; 200 KB) of Aadhaar, Bonafide Certificate, and Bank Passbook ready. Verify the latest academic year guidelines on the official portal.
+        </p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="modal-shortlist-btn" class="btn-outline">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+          </svg>
+          <span id="modal-shortlist-label">Save to Shortlist</span>
+        </button>
+        <a id="modal-portal-link" class="btn-primary" href="#" target="_blank" rel="noopener noreferrer">
+          <span>Visit Official Portal</span>
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+            <polyline points="15 3 21 3 21 9" />
+            <line x1="10" y1="14" x2="21" y2="3" />
+          </svg>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="data/scholarships.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
