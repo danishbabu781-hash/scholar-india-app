@@ -1,0 +1,56 @@
+name: Sync Scholarships & Deploy to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  schedule:
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Sync data.gov.in datasets using hidden repository secrets
+        env:
+          OGD_API_KEY: ${{ secrets.OGD_API_KEY }}
+          OGD_RESOURCE_IDS: ${{ secrets.OGD_RESOURCE_IDS }}
+        run: node scripts/sync-ogd.mjs
+
+      - name: Prepare static site bundle
+        run: |
+          mkdir -p _site
+          cp index.html styles.css .nojekyll README.md _site/
+          cp -r data js _site/
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+
+      - name: Upload static site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
